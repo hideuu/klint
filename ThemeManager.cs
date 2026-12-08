@@ -149,9 +149,17 @@ internal static class ThemeManager
         if (app == null) return;
 
         var merged = app.Resources.MergedDictionaries;
+        for (int i = merged.Count - 1; i >= 0; i--)
+        {
+            var src = merged[i].Source?.OriginalString;
+            if (src != null && (src.EndsWith("Themes/Light.xaml", StringComparison.OrdinalIgnoreCase) ||
+                                src.EndsWith("Themes/Dark.xaml", StringComparison.OrdinalIgnoreCase)))
+            {
+                merged.RemoveAt(i);
+            }
+        }
+
         var next = new ResourceDictionary { Source = light ? LightUri : DarkUri };
-        if (currentPalette != null)
-            merged.Remove(currentPalette);
         merged.Insert(0, next);
         currentPalette = next;
 
