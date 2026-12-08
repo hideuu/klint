@@ -9,7 +9,7 @@ namespace PCAssistant;
 
 public partial class MainWindow
 {
-    const string CommandHelp = "Try biggest videos, find NAME, how big is FOLDER, move that to FOLDER, " +
+    const string CommandHelp = "Try biggest videos, find NAME, show duplicates, how big is FOLDER, move that to FOLDER, " +
         "move second to FOLDER, undo, confirm, or cancel. Use a path relative to the chosen folder to disambiguate.";
 
     async void CommandRun_Click(object sender, RoutedEventArgs e) => await SubmitCommand();
@@ -115,6 +115,9 @@ public partial class MainWindow
                 return StageCommandMove(id, root, command);
             case StorageCommandKind.Undo:
                 return StageUndo(id, root);
+            case StorageCommandKind.Duplicates:
+                MainTabs.SelectedItem = DuplicatesTab;
+                return await FindDuplicates(id, root);
             default:
                 throw new InvalidOperationException($"Unexpected command: {command.Kind}");
         }

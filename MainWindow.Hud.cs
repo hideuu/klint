@@ -126,6 +126,7 @@ public partial class MainWindow
         AnalyzeBtn.IsEnabled = !IsBusy;
         CommandRunBtn.IsEnabled = !IsBusy;
         UpdateMoveButtons();
+        UpdateBatchControls();
         RefreshBrain();
     }
 

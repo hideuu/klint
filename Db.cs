@@ -147,17 +147,26 @@ CREATE INDEX IF NOT EXISTS idx_files_mod ON Files(ModifiedUtc);";
         return list;
     }
 
-    public static List<FileRow> Search(long rootId, string rootPath, string text, string[]? exts)
+    internal static List<FileRow> GetIndexedRows(long rootId, string rootPath) =>
+        ReadRows(rootId, rootPath, null, null);
+
+    public static List<FileRow> Search(long rootId, string rootPath, string text, string[]? exts) =>
+        ReadRows(rootId, rootPath, text, exts);
+
+    static List<FileRow> ReadRows(long rootId, string rootPath, string? text, string[]? exts)
     {
         var list = new List<FileRow>();
         using var conn = Open();
         using var cmd = conn.CreateCommand();
 
-        string escaped = text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-        var sql = "SELECT RelPath, Name, Ext, Size, SizeOnDisk, ModifiedUtc, MoveIdentity FROM Files " +
-                  "WHERE RootId=$r AND Name LIKE $q ESCAPE '\\'";
+        var sql = "SELECT RelPath, Name, Ext, Size, SizeOnDisk, ModifiedUtc, MoveIdentity FROM Files WHERE RootId=$r";
         cmd.Parameters.AddWithValue("$r", rootId);
-        cmd.Parameters.AddWithValue("$q", "%" + escaped + "%");
+        if (text != null)
+        {
+            string escaped = text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            sql += " AND Name LIKE $q ESCAPE '\\'";
+            cmd.Parameters.AddWithValue("$q", "%" + escaped + "%");
+        }
 
         if (exts != null && exts.Length > 0)
         {
@@ -169,7 +178,7 @@ CREATE INDEX IF NOT EXISTS idx_files_mod ON Files(ModifiedUtc);";
             }
             sql += " AND Ext IN (" + string.Join(",", names) + ")";
         }
-        sql += " ORDER BY Size DESC LIMIT 5000";
+        sql += text == null ? " ORDER BY RelPath" : " ORDER BY Size DESC LIMIT 5000";
         cmd.CommandText = sql;
 
         using var rd = cmd.ExecuteReader();

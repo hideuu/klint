@@ -8,7 +8,7 @@ namespace PCAssistant;
 
 internal enum MovePathState { Missing, Match, Other, Unavailable }
 
-internal static class MoveFileSystem
+internal static partial class MoveFileSystem
 {
     const uint Delete = 0x00010000;
     const uint Traverse = 0x00000020;
@@ -23,14 +23,18 @@ internal static class MoveFileSystem
     const int FileRenameInformation = 10;
     const int FileIdInfoClass = 18;
     const int FileNotFound = 2;
+    const int PathNotFound = 3;
 
-    internal static void Validate(string root, string source, string destination, string identity) =>
-        CheckMove(root, source, destination, identity, execute: false);
+    internal static void Validate(string root, string source, string destination, string identity,
+                                  bool allowMissingFolders = false) =>
+        CheckMove(root, source, destination, identity, execute: false, allowMissingFolders);
 
-    internal static void Move(string root, string source, string destination, string identity) =>
-        CheckMove(root, source, destination, identity, execute: true);
+    internal static void Move(string root, string source, string destination, string identity,
+                              bool createMissingFolders = false) =>
+        CheckMove(root, source, destination, identity, execute: true, createMissingFolders);
 
-    static void CheckMove(string root, string source, string destination, string identity, bool execute)
+    static void CheckMove(string root, string source, string destination, string identity, bool execute,
+                          bool allowMissingFolders)
     {
         string drive = DriveOf(root);
         CheckPath(root, drive, source);
@@ -42,13 +46,18 @@ internal static class MoveFileSystem
 
         string? writableParent = execute ? Path.GetDirectoryName(destination) : null;
         using var sourceParent = new PinnedParent(drive, source, writableParent);
-        using var destinationParent = new PinnedParent(drive, destination, writableParent);
-        if (sourceParent.Volume != destinationParent.Volume)
-            throw new IOException("The source and destination must be on the same local volume.");
-
         using var sourceHandle = Open(sourceParent.FilePath, Delete, 0);
         if (sourceHandle.IsInvalid)
             throw LastError("The source file could not be opened for moving.");
+        if (Identity(sourceHandle, out _) != identity || FinalPath(sourceHandle) != sourceParent.FilePath)
+            throw new IOException("The source file changed or is unavailable. Rescan before moving it.");
+
+        using var destinationParent = new PinnedParent(drive, destination, writableParent,
+            allowMissingFolders ? root : null, create: execute && allowMissingFolders);
+        if (sourceParent.Volume != destinationParent.Volume)
+            throw new IOException("The source and destination must be on the same local volume.");
+        if (destinationParent.Missing)
+            return;
 
         using var destinationHandle = Open(destinationParent.FilePath, 0, ShareRead);
         if (!destinationHandle.IsInvalid)
@@ -60,11 +69,10 @@ internal static class MoveFileSystem
         {
             sourceParent.CheckAttributes();
             destinationParent.CheckAttributes();
-        }
-        if (Identity(sourceHandle, out _) != identity || FinalPath(sourceHandle) != sourceParent.FilePath)
-            throw new IOException("The source file changed or is unavailable. Rescan before moving it.");
-        if (execute)
+            if (Identity(sourceHandle, out _) != identity || FinalPath(sourceHandle) != sourceParent.FilePath)
+                throw new IOException("The source file changed or is unavailable. Rescan before moving it.");
             Rename(sourceHandle, destinationParent.Handle, Path.GetFileName(destination));
+        }
     }
 
     internal static MovePathState Probe(string root, string path, string identity)
@@ -73,7 +81,9 @@ internal static class MoveFileSystem
         {
             string drive = DriveOf(root);
             CheckPath(root, drive, path);
-            using var parent = new PinnedParent(drive, path);
+            using var parent = new PinnedParent(drive, path, allowMissingBelow: root);
+            if (parent.Missing)
+                return MovePathState.Missing;
             using var file = Open(parent.FilePath, 0, ShareRead);
             if (file.IsInvalid)
                 return Marshal.GetLastPInvokeError() == FileNotFound ? MovePathState.Missing : MovePathState.Unavailable;
@@ -150,12 +160,14 @@ internal static class MoveFileSystem
         internal string Volume { get; }
         internal string FilePath { get; }
         internal SafeFileHandle Handle => handles[^1];
+        internal bool Missing { get; }
 
-        internal PinnedParent(string drive, string path, string? writableParent = null)
+        internal PinnedParent(string drive, string path, string? writableParent = null,
+                              string? allowMissingBelow = null, bool create = false)
         {
             try
             {
-                AddDirectory(@"\\?\" + drive, drive == writableParent);
+                AddDirectory(@"\\?\" + drive, drive == writableParent, null, false);
                 Volume = FinalPath(Handle);
                 if (!Volume.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase) ||
                     !Volume.EndsWith("}\\", StringComparison.Ordinal))
@@ -169,14 +181,22 @@ internal static class MoveFileSystem
 
                 string current = Volume.TrimEnd('\\');
                 string[] names = path[3..].Split('\\');
+                string? creatablePrefix = allowMissingBelow == null ? null : allowMissingBelow.TrimEnd('\\') + "\\";
                 for (int i = 0; i < names.Length - 1; i++)
                 {
                     current += "\\" + names[i];
-                    AddDirectory(current, drive + string.Join('\\', names, 0, i + 1) == writableParent);
+                    string local = drive + string.Join('\\', names, 0, i + 1);
+                    string? missingName = creatablePrefix != null &&
+                        local.StartsWith(creatablePrefix, StringComparison.Ordinal) ? names[i] : null;
+                    if (!AddDirectory(current, local == writableParent, missingName, create))
+                    {
+                        Missing = true;
+                        break;
+                    }
                     if (FinalPath(Handle) != current)
                         throw new IOException("A folder path changed or uses an alternate name.");
                 }
-                FilePath = current + "\\" + names[^1];
+                FilePath = Volume + path[3..];
             }
             catch
             {
@@ -185,12 +205,23 @@ internal static class MoveFileSystem
             }
         }
 
-        void AddDirectory(string path, bool allowWrite)
+        bool AddDirectory(string path, bool allowWrite, string? missingName, bool create)
         {
             // Windows opens the target parent for writing during rename. Every pin still denies delete sharing.
-            var handle = Open(path, Traverse | ReadAttributes, ShareRead | (allowWrite ? ShareWrite : 0));
+            uint share = ShareRead | (allowWrite ? ShareWrite : 0);
+            var handle = Open(path, Traverse | ReadAttributes, share);
+            if (handle.IsInvalid && missingName != null &&
+                Marshal.GetLastPInvokeError() is FileNotFound or PathNotFound)
+            {
+                handle.Dispose();
+                if (!create)
+                    return false;
+                CheckAttributes();
+                handle = CreateChildDirectory(Handle, missingName, share);
+            }
             handles.Add(handle);
             CheckDirectory(handle);
+            return true;
         }
 
         internal void CheckAttributes()
@@ -211,6 +242,43 @@ internal static class MoveFileSystem
         {
             for (int i = handles.Count - 1; i >= 0; i--)
                 handles[i].Dispose();
+        }
+    }
+
+    static SafeFileHandle CreateChildDirectory(SafeFileHandle parent, string name, uint share,
+                                               IntPtr securityDescriptor = default)
+    {
+        var pinnedName = GCHandle.Alloc(name, GCHandleType.Pinned);
+        IntPtr objectName = IntPtr.Zero;
+        try
+        {
+            ushort length = checked((ushort)(name.Length * sizeof(char)));
+            objectName = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>());
+            Marshal.StructureToPtr(new UnicodeString { Length = length, MaximumLength = length,
+                Buffer = pinnedName.AddrOfPinnedObject() }, objectName, false);
+            var attributes = new ObjectAttributes
+            {
+                Length = Marshal.SizeOf<ObjectAttributes>(),
+                RootDirectory = parent.DangerousGetHandle(),
+                ObjectName = objectName,
+                SecurityDescriptor = securityDescriptor,
+                Attributes = 0x1040 // OBJ_DONT_REPARSE | OBJ_CASE_INSENSITIVE
+            };
+            const uint fileCreate = 2;
+            const uint directoryOnly = 1;
+            int status = NtCreateFile(out var directory, Traverse | ReadAttributes, ref attributes, out _,
+                IntPtr.Zero, 0, share, fileCreate, directoryOnly, IntPtr.Zero, 0);
+            GC.KeepAlive(parent);
+            if (status >= 0)
+                return directory;
+            directory.Dispose();
+            throw new IOException($"Windows could not create the folder {name}. " +
+                new Win32Exception((int)RtlNtStatusToDosError(status)).Message);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(objectName);
+            pinnedName.Free();
         }
     }
 
@@ -270,6 +338,22 @@ internal static class MoveFileSystem
         public IntPtr Status, Information;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct UnicodeString
+    {
+        public ushort Length, MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ObjectAttributes
+    {
+        public int Length;
+        public IntPtr RootDirectory, ObjectName;
+        public uint Attributes;
+        public IntPtr SecurityDescriptor, SecurityQualityOfService;
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
@@ -290,6 +374,11 @@ internal static class MoveFileSystem
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     static extern bool GetVolumeInformationByHandleW(SafeFileHandle handle, IntPtr volumeName, uint volumeNameLength,
         out uint serial, out uint maximumComponentLength, out uint flags, StringBuilder fileSystem, uint fileSystemLength);
+
+    [DllImport("ntdll.dll")]
+    static extern int NtCreateFile(out SafeFileHandle handle, uint desiredAccess, ref ObjectAttributes objectAttributes,
+        out IoStatusBlock statusBlock, IntPtr allocationSize, uint fileAttributes, uint shareAccess,
+        uint createDisposition, uint createOptions, IntPtr eaBuffer, uint eaLength);
 
     [DllImport("ntdll.dll")]
     static extern int NtSetInformationFile(SafeFileHandle handle, out IoStatusBlock statusBlock,

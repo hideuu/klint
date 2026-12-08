@@ -27,7 +27,9 @@ internal static class MoveJournal
     internal static void Init()
     {
         using var conn = Db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS Actions (
                 Sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,6 +39,7 @@ internal static class MoveJournal
                 DestPath TEXT NOT NULL,
                 FileIdentity TEXT NOT NULL,
                 UndoOf TEXT,
+                BatchId TEXT,
                 Status TEXT NOT NULL,
                 CreatedUtc TEXT NOT NULL,
                 Error TEXT,
@@ -45,6 +48,13 @@ internal static class MoveJournal
             CREATE INDEX IF NOT EXISTS idx_actions_root_status ON Actions(RootId, Status, Sequence);
             """;
         cmd.ExecuteNonQuery();
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Actions') WHERE name='BatchId'";
+        if ((long)cmd.ExecuteScalar()! == 0)
+        {
+            cmd.CommandText = "ALTER TABLE Actions ADD COLUMN BatchId TEXT";
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     internal static MovePlan PreviewMove(long rootId, string root, FileRow row, string directory)
@@ -83,11 +93,72 @@ internal static class MoveJournal
             throw new IOException("The latest completed move changed. Open a new undo preview.");
 
         MoveFileSystem.Validate(plan.Root, plan.Source, plan.Destination, plan.Identity);
+        InsertPending(conn, plan, null, null);
+        return ExecutePending(conn, plan, createMissingFolders: false);
+    });
+
+    internal static List<OrganizeResult> ExecuteBatch(IReadOnlyList<MovePlan> selected) => Exclusive(() =>
+    {
+        if (selected.Count == 0)
+            return new List<OrganizeResult>();
+
+        var first = selected[0];
+        if (selected.Any(plan => plan.RootId != first.RootId || plan.Root != first.Root || plan.UndoOf != null))
+            throw new IOException("An organize batch must use one scanned folder.");
+
+        using var conn = Db.Open();
+        Reconcile(conn, first.RootId, first.Root);
+        var errors = new Dictionary<MovePlan, string>();
+        var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var destinations = new HashSet<string>(selected.Select(plan => plan.Destination),
+            StringComparer.OrdinalIgnoreCase);
+        if (destinations.Count != selected.Count)
+            throw new IOException("More than one selected file has the same destination. Edit the preview.");
+
+        foreach (var plan in selected)
+        {
+            try
+            {
+                if (!sources.Add(plan.Source))
+                    throw new IOException("A file can only be selected once per batch.");
+                for (string? parent = Path.GetDirectoryName(plan.Destination);
+                     parent != null; parent = Path.GetDirectoryName(parent))
+                {
+                    if (destinations.Contains(parent))
+                        throw new IOException("A selected destination would occupy this file's destination folder.");
+                }
+                MoveFileSystem.Validate(plan.Root, plan.Source, plan.Destination, plan.Identity, allowMissingFolders: true);
+            }
+            catch (IOException ex)
+            {
+                errors[plan] = ex.Message;
+            }
+        }
+        if (errors.Count != 0)
+            return selected.Select(plan => new OrganizeResult(plan,
+                new MoveOutcome(false, errors.GetValueOrDefault(plan, "Batch stopped during preflight. Refresh the preview."))))
+                .ToList();
+
+        string batchId = NewId();
+        using (var tx = conn.BeginTransaction())
+        {
+            foreach (var plan in selected)
+                InsertPending(conn, plan, batchId, tx);
+            tx.Commit();
+        }
+
+        return selected.Select(plan => new OrganizeResult(plan, ExecutePending(conn, plan, createMissingFolders: true)))
+            .ToList();
+    });
+
+    static void InsertPending(SqliteConnection conn, MovePlan plan, string? batchId, SqliteTransaction? tx)
+    {
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO Actions(PlanId, RootId, SourcePath, DestPath, FileIdentity, UndoOf, Status, CreatedUtc)
-                VALUES($id, $root, $source, $dest, $identity, $undo, 'pending', $now)
+                INSERT INTO Actions(PlanId, RootId, SourcePath, DestPath, FileIdentity, UndoOf, BatchId, Status, CreatedUtc)
+                VALUES($id, $root, $source, $dest, $identity, $undo, $batch, 'pending', $now)
                 """;
             cmd.Parameters.AddWithValue("$id", plan.Id);
             cmd.Parameters.AddWithValue("$root", plan.RootId);
@@ -95,13 +166,17 @@ internal static class MoveJournal
             cmd.Parameters.AddWithValue("$dest", plan.Destination);
             cmd.Parameters.AddWithValue("$identity", plan.Identity);
             cmd.Parameters.AddWithValue("$undo", (object?)plan.UndoOf ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$batch", (object?)batchId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("o"));
             cmd.ExecuteNonQuery();
         }
+    }
 
+    static MoveOutcome ExecutePending(SqliteConnection conn, MovePlan plan, bool createMissingFolders)
+    {
         try
         {
-            MoveFileSystem.Move(plan.Root, plan.Source, plan.Destination, plan.Identity);
+            MoveFileSystem.Move(plan.Root, plan.Source, plan.Destination, plan.Identity, createMissingFolders);
         }
         catch (IOException ex)
         {
@@ -115,7 +190,7 @@ internal static class MoveJournal
 
         Finish(conn, plan, "done", null);
         return new MoveOutcome(true, CompletedMessage(plan));
-    });
+    }
 
     static string NewId() => Guid.NewGuid().ToString("N");
 

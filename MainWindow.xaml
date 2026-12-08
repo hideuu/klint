@@ -316,6 +316,116 @@
                         </Grid>
                     </Border>
                 </TabItem>
+                <TabItem Header="Organize" x:Name="OrganizeTab">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel Margin="0,0,0,6">
+                            <Button x:Name="BuildOrganizeBtn" Content="Build suggestions" Click="BuildOrganize_Click"/>
+                            <Button x:Name="ReviewOrganizeBtn" Content="Review checked moves" Margin="6,0,0,0" Click="ReviewOrganize_Click"/>
+                            <ComboBox x:Name="OrganizeFilter" Width="130" Margin="6,0,0,0"
+                                      AutomationProperties.Name="Organize file type" SelectionChanged="OrganizeFilter_SelectionChanged"/>
+                        </WrapPanel>
+                        <Expander x:Name="OrganizeRuleEditor" Grid.Row="1" Header="Extension rules" Margin="0,0,0,6">
+                            <StackPanel>
+                                <TextBlock Text="Use .ext=Category, one rule per line. Automatic destinations use the local modified year." TextWrapping="Wrap"/>
+                                <TextBox x:Name="OrganizeRules" AcceptsReturn="True" MinLines="2" MaxLines="4" Margin="0,4,0,0"
+                                         FontFamily="{StaticResource MonoFont}" VerticalScrollBarVisibility="Auto"
+                                         AutomationProperties.Name="Extension rules" TextChanged="OrganizeRules_TextChanged"/>
+                            </StackPanel>
+                        </Expander>
+                        <DataGrid x:Name="OrganizeGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Move" Width="52">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding Include, Mode=TwoWay}" Click="BatchChoice_Changed"
+                                                      AutomationProperties.Name="Include this move"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Source" Width="*" MinWidth="135" SortMemberPath="Source">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Source}" ToolTip="{Binding Source}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Destination (editable)" Width="*" MinWidth="170" SortMemberPath="Destination">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding Destination, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="{Binding Destination}" TextChanged="BatchDestination_TextChanged"
+                                                     AutomationProperties.Name="Destination file path"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Reason" Width="*" MinWidth="115" SortMemberPath="Reason">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Reason}" ToolTip="{Binding Reason}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="OrganizeStatus" Grid.Row="3" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" AutomationProperties.LiveSetting="Polite"
+                                   Text="Scan the chosen folder, then build suggestions. Check each move you want to preview."/>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Duplicates" x:Name="DuplicatesTab">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel Margin="0,0,0,6">
+                            <Button x:Name="FindDuplicatesBtn" Content="Find duplicates" Click="FindDuplicates_Click"/>
+                            <Button x:Name="ReviewCleanupBtn" Content="Review checked copies" Margin="6,0,0,0" Click="ReviewCleanup_Click"/>
+                        </WrapPanel>
+                        <DataGrid x:Name="DuplicatesGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Group" Binding="{Binding Group}" Width="62"/>
+                                <DataGridTemplateColumn Header="File path" Width="*" MinWidth="170" SortMemberPath="Path">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Path}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80" ElementStyle="{StaticResource ResultNumber}"/>
+                                <DataGridTemplateColumn Header="Keeper" Width="95">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding KeeperLabel}" IsEnabled="{Binding CanKeep}" Click="ChooseKeeper_Click"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Recycle" Width="68">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding Include, Mode=TwoWay}" IsEnabled="{Binding CanRecycle}"
+                                                      Click="BatchChoice_Changed"
+                                                      AutomationProperties.Name="Include this copy" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="DuplicatesStatus" Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" AutomationProperties.LiveSetting="Polite"
+                                   Text="Find duplicates, choose a keeper in each group, and check the copies you want to recycle."/>
+                    </Grid>
+                </TabItem>
             </TabControl>
             <Border Grid.Column="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Margin="14,0,0,0"
                     Padding="12,7,0,0">

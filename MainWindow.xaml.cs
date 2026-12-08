@@ -15,7 +15,10 @@ public partial class MainWindow : Window
     string? rootPath;
     CancellationTokenSource? cts;
     bool analyzing;
-    MovePlan? pendingPlan;
+    sealed record PendingFilePlan(string Id, long RootId, string Root, Func<PlanExecution> Execute);
+    sealed record PlanExecution(bool Completed, string Message, string Activity, TextBlock? Status = null);
+
+    PendingFilePlan? pendingPlan;
     int previewContext;
 
     public MainWindow()
@@ -24,6 +27,7 @@ public partial class MainWindow : Window
         Db.Init();
         MoveJournal.Init();
         InitializeHud();
+        InitializeOrganize();
         UpdateBusyControls();
     }
 
@@ -48,6 +52,7 @@ public partial class MainWindow : Window
         rootId = Db.GetOrCreateRoot(rootPath);
         FolderText.Text = rootPath;
         InvalidateStorage();
+        InvalidateBatchRows();
         RefreshRecovery();
         RunSearch();
         RefreshStats();
@@ -244,23 +249,36 @@ public partial class MainWindow : Window
         }
 
         if (plan == null) return false;
-        pendingPlan = plan;
-        PlanTitle.Text = plan.UndoOf == null ? "Review move" : "Review undo";
-        PlanPaths.Text = $"From  {plan.Source}\nTo    {plan.Destination}";
+        string operation = plan.UndoOf == null ? "Move" : "Undo";
         string recovery = plan.UndoOf == null
             ? "Use Undo last move to restore the file when its original path is free."
             : "This restores the original location. You can move the file again.";
-        PlanDetails.Text = $"{reason} {recovery}";
+        return ShowPlan(new PendingFilePlan(plan.Id, plan.RootId, plan.Root, () =>
+        {
+            var result = MoveJournal.Execute(plan);
+            return new PlanExecution(result.Completed, result.Message,
+                result.Completed ? $"{operation} completed." : result.Message);
+        }), $"Review {operation.ToLowerInvariant()}", $"From  {plan.Source}\nTo    {plan.Destination}",
+            $"{reason} {recovery}", $"{operation} preview ready.");
+    }
+
+    bool ShowPlan(PendingFilePlan plan, string title, string paths, string details, string activityMessage)
+    {
+        pendingPlan = plan;
+        PlanTitle.Text = title;
+        PlanPaths.Text = paths;
+        PlanPaths.ScrollToHome();
+        PlanDetails.Text = details;
         CommandStatus.Text = "Review the paths, then confirm or cancel.";
         ConfirmPlanBtn.Tag = plan.Id;
         PlanCard.Visibility = Visibility.Visible;
         AnimatePlanEntrance();
-        AddActivity(plan.UndoOf == null ? "Move preview ready." : "Undo preview ready.");
+        AddActivity(activityMessage);
         RefreshBrain();
         return true;
     }
 
-    void ClearPlan(string message = "The preview expired. Start the move or undo again.")
+    void ClearPlan(string message = "The preview expired. Review a new plan before confirming.")
     {
         previewContext++;
         if (pendingPlan == null) return;
@@ -292,10 +310,10 @@ public partial class MainWindow : Window
 
     async Task ConfirmPlan(string? displayedId)
     {
-        if (executing) return;
+        if (IsBusy) return;
         var plan = pendingPlan;
         ClearPlan();
-        if (plan == null || plan.Id != displayedId || plan.RootId != rootId || plan.Root != rootPath || IsBusy)
+        if (plan == null || plan.Id != displayedId || plan.RootId != rootId || plan.Root != rootPath)
         {
             CommandStatus.Text = "There is no active preview to confirm.";
             AddTranscript(CommandStatus.Text);
@@ -307,12 +325,13 @@ public partial class MainWindow : Window
         executing = true;
         UpdateBusyControls();
         bool completed = false;
+        PlanExecution? outcome = null;
         try
         {
             await Dispatcher.Yield(DispatcherPriority.Loaded);
-            var result = MoveJournal.Execute(plan);
-            completed = result.Completed;
-            CommandStatus.Text = result.Message;
+            outcome = await Task.Run(plan.Execute);
+            completed = outcome.Completed;
+            CommandStatus.Text = outcome.Message;
         }
         catch (IOException ex)
         {
@@ -320,15 +339,16 @@ public partial class MainWindow : Window
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            CommandStatus.Text = "Klint could not update the move journal. Check the recovery notice before retrying.";
+            CommandStatus.Text = "Klint could not update the file journal. Check the recovery notice before retrying.";
         }
         finally
         {
             try
             {
                 AddTranscript(CommandStatus.Text);
-                AddActivity(completed ? (plan.UndoOf == null ? "Move completed." : "Undo completed.") : CommandStatus.Text);
+                AddActivity(outcome?.Activity ?? CommandStatus.Text);
                 RefreshAfterAction();
+                if (outcome?.Status is { } status) status.Text = outcome.Activity;
             }
             finally
             {
@@ -342,6 +362,7 @@ public partial class MainWindow : Window
     void RefreshAfterAction()
     {
         InvalidateStorage();
+        InvalidateBatchRows();
         RefreshRecovery();
         try
         {
@@ -358,19 +379,26 @@ public partial class MainWindow : Window
     void RefreshRecovery()
     {
         if (rootId is not { } id || rootPath is not { } path) return;
+        var review = new List<string>();
         try
         {
-            var review = MoveJournal.Recover(id, path);
-            RecoveryNotice.Header = $"Moves needing review ({review.Count})";
-            RecoveryPaths.Text = string.Join(Environment.NewLine + Environment.NewLine, review);
-            RecoveryNotice.Visibility = review.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            review.AddRange(MoveJournal.Recover(id, path));
         }
         catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException)
         {
-            RecoveryNotice.Header = "Move recovery could not run";
-            RecoveryPaths.Text = "Choose this folder again to retry recovery.";
-            RecoveryNotice.Visibility = Visibility.Visible;
+            review.Add("Move recovery could not run. Choose this folder again to retry recovery.");
         }
+        try
+        {
+            review.AddRange(DuplicateService.Recover(id, path));
+        }
+        catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            review.Add("Duplicate cleanup recovery could not run. Choose this folder again to retry recovery.");
+        }
+        RecoveryNotice.Header = $"File operations needing review ({review.Count})";
+        RecoveryPaths.Text = string.Join(Environment.NewLine + Environment.NewLine, review);
+        RecoveryNotice.Visibility = review.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void InvalidateStorage()
