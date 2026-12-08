@@ -115,31 +115,30 @@ public partial class BrainCore : UserControl
         StopMotion();
         var (caption, accent, glow) = State switch
         {
-            BrainState.Typing => ("Typing", Color.FromRgb(232, 230, 220), 0.15),
-            BrainState.Thinking => ("Thinking", Color.FromRgb(217, 119, 87), 0.20),
-            BrainState.Scanning => ("Scanning", Color.FromRgb(217, 119, 87), 0.16),
-            BrainState.AwaitingConfirmation => ("Awaiting confirmation", Color.FromRgb(228, 182, 108), 0.20),
-            BrainState.Executing => ("Executing", Color.FromRgb(217, 119, 87), 0.20),
-            BrainState.Success => ("Success", Color.FromRgb(173, 200, 143), 0.20),
-            BrainState.Error => ("Error", Color.FromRgb(242, 160, 151), 0.20),
-            _ => ("Idle", Color.FromRgb(176, 174, 165), 0.12)
+            BrainState.Typing => ("TYPING", Color.FromRgb(196, 85, 45), 0.16),
+            BrainState.Thinking => ("THINKING", Color.FromRgb(196, 85, 45), 0.24),
+            BrainState.Scanning => ("SCANNING", Color.FromRgb(196, 85, 45), 0.22),
+            BrainState.AwaitingConfirmation => ("AWAITING CONFIRMATION", Color.FromRgb(208, 107, 67), 0.24),
+            BrainState.Executing => ("EXECUTING", Color.FromRgb(196, 85, 45), 0.24),
+            BrainState.Success => ("COMPLETED", Color.FromRgb(74, 124, 89), 0.20),
+            BrainState.Error => ("ERROR", Color.FromRgb(208, 72, 62), 0.22),
+            _ => ("READY", Color.FromRgb(196, 85, 45), 0.14)
         };
 
         StateLabel.Text = caption;
         var brush = new SolidColorBrush(accent);
         brush.Freeze();
-        StateLabel.Foreground = brush;
         OuterRing.Stroke = brush;
-        InnerRing.Stroke = brush;
         ProgressArc.Stroke = brush;
-        Core.Stroke = brush;
-        CoreDot.Fill = brush;
-        CoreCenter.Color = Color.FromArgb(190, accent.R, accent.G, accent.B);
-        CoreRim.Color = Color.FromArgb(35, accent.R, accent.G, accent.B);
+        Core.Stroke = new SolidColorBrush(Color.FromArgb(65, accent.R, accent.G, accent.B));
+        CoreDot.Stroke = brush;
+        ActiveDot.Fill = brush;
+        CoreCenter.Color = Color.FromArgb(72, accent.R, accent.G, accent.B);
+        CoreRim.Color = Color.FromArgb(10, accent.R, accent.G, accent.B);
         CoreGlow.Color = accent;
         CoreGlow.Opacity = glow;
-        Radar.Fill = new SolidColorBrush(Color.FromArgb(56, accent.R, accent.G, accent.B));
-        Radar.Stroke = new SolidColorBrush(Color.FromArgb(146, accent.R, accent.G, accent.B));
+        Radar.Fill = new SolidColorBrush(Color.FromArgb(46, accent.R, accent.G, accent.B));
+        Radar.Stroke = new SolidColorBrush(Color.FromArgb(130, accent.R, accent.G, accent.B));
         Radar.Visibility = State == BrainState.Scanning ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateProgress();

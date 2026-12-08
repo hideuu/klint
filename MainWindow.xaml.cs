@@ -404,6 +404,9 @@ public partial class MainWindow : Window
     void InvalidateStorage()
     {
         SizeTree.ItemsSource = null;
+        HudStorageList.ItemsSource = null;
+        HudTotalSizeText.Text = "";
+        HudStorageEmptyText.Visibility = Visibility.Visible;
         StorageStatus.Text = "Click Analyze sizes to build the folder tree.";
     }
 
@@ -430,6 +433,9 @@ public partial class MainWindow : Window
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             var result = await Task.Run(() => StorageTree.Build(id, path));
             SizeTree.ItemsSource = new[] { result.Root };
+            HudStorageList.ItemsSource = result.Root.Children.Take(4).ToList();
+            HudTotalSizeText.Text = $"{result.Root.OnDiskText} on disk";
+            HudStorageEmptyText.Visibility = result.Root.Children.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
 
             var parts = new List<string>
             {

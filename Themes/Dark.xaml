@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBrush" Color="#252422"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#1C1B19"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#2B2A27"/>
+    <SolidColorBrush x:Key="InputBrush" Color="#2B2A27"/>
+    <SolidColorBrush x:Key="RaisedBrush" Color="#353330"/>
+    <SolidColorBrush x:Key="TableHeaderBrush" Color="#302E2B"/>
+    <SolidColorBrush x:Key="LineBrush" Color="#3A3834"/>
+    <SolidColorBrush x:Key="ControlLineBrush" Color="#4B4842"/>
+    <SolidColorBrush x:Key="WarmGrayBrush" Color="#D9D4CA"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#ECE8DF"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#9B958B"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#D16137"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#DF7147"/>
+    <SolidColorBrush x:Key="SecondaryAccentBrush" Color="#7FA7C4"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#9C5B42"/>
+    <SolidColorBrush x:Key="WarningPanelBrush" Color="#2B2724"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#ADC88F"/>
+    <SolidColorBrush x:Key="AltRowBrush" Color="#282724"/>
+    <SolidColorBrush x:Key="PrimaryButtonTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#3E322B"/>
+
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#3E322B"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#ECE8DF"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#353330"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#ECE8DF"/>
+</ResourceDictionary>

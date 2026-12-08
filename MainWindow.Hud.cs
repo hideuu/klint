@@ -13,11 +13,15 @@ namespace PCAssistant;
 
 public partial class MainWindow
 {
-    sealed record TranscriptEntry(string Message, bool IsUser);
+    sealed record TranscriptEntry(string Message, bool IsUser, IReadOnlyList<FileRow>? Files = null)
+    {
+        public bool HasFiles => Files is { Count: > 0 };
+    }
 
     const int HistoryLimit = 50;
     readonly ObservableCollection<TranscriptEntry> transcript = new();
     readonly ObservableCollection<string> activity = new();
+    readonly ObservableCollection<string> recentItems = new();
     readonly List<string> commandHistory = new();
     int historyPosition;
     string historyDraft = "";
@@ -33,6 +37,7 @@ public partial class MainWindow
     {
         TranscriptList.ItemsSource = transcript;
         ActivityList.ItemsSource = activity;
+        RecentList.ItemsSource = recentItems;
         Deactivated += (_, _) => StopPlanEntrance();
         ReduceMotionToggle.Checked += (_, _) => StopPlanEntrance();
         RefreshStats();
@@ -84,10 +89,10 @@ public partial class MainWindow
         RefreshBrain();
     }
 
-    void AddTranscript(string message, bool isUser = false)
+    void AddTranscript(string message, bool isUser = false, IReadOnlyList<FileRow>? files = null)
     {
         if (transcript.Count == HistoryLimit) transcript.RemoveAt(0);
-        var entry = new TranscriptEntry(message, isUser);
+        var entry = new TranscriptEntry(message, isUser, files);
         transcript.Add(entry);
         TranscriptList.ScrollIntoView(entry);
     }
@@ -135,8 +140,11 @@ public partial class MainWindow
         IndexedFilesText.Text = "—";
         SkippedItemsText.Text = "—";
         LastScanText.Text = "—";
+        LastScanText.ToolTip = null;
+        DiskLabelText.Text = "DISK";
         DiskUsageText.Text = "—";
         DiskUsageRing.Data = null;
+        HudSkippedNote.Text = "";
         if (rootId is not { } id || rootPath is not { } path) return;
 
         try
@@ -146,7 +154,11 @@ public partial class MainWindow
             if (info.LastScanLocal is { } lastScan)
             {
                 SkippedItemsText.Text = info.Skipped.ToString("N0");
-                LastScanText.Text = $"{lastScan:g}" + (info.Completed ? "" : " (cancelled)");
+                LastScanText.Text = $"{lastScan:HH:mm}" + (info.Completed ? "" : "*");
+                LastScanText.ToolTip = $"{lastScan:g}" + (info.Completed ? "" : " (cancelled)");
+                HudSkippedNote.Text = info.Skipped > 0
+                    ? $"{info.Skipped:N0} items were skipped (no access or cloud-only) and are not counted."
+                    : "";
             }
         }
         catch (SqliteException)
@@ -163,7 +175,8 @@ public partial class MainWindow
             long total = drive.TotalSize;
             if (total <= 0) return;
             double used = Math.Clamp((double)(total - drive.TotalFreeSpace) / total, 0, 1);
-            DiskUsageText.Text = $"{volume[..2]}  {used:P0}";
+            DiskLabelText.Text = $"DISK {volume[..2]}";
+            DiskUsageText.Text = $"{used:P0}";
             DiskUsageRing.Data = MakeDiskArc(used);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -240,6 +253,64 @@ public partial class MainWindow
         if (commandHistory.Count == HistoryLimit) commandHistory.RemoveAt(0);
         commandHistory.Add(text);
         historyPosition = commandHistory.Count;
+
+        recentItems.Remove(text);
+        recentItems.Insert(0, text);
+        while (recentItems.Count > 5) recentItems.RemoveAt(recentItems.Count - 1);
+    }
+
+    void Nav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string tag }) return;
+        switch (tag)
+        {
+            case "Find":
+                MainTabs.SelectedItem = FindTab;
+                CenterTitleText.Text = "Find";
+                break;
+            case "Organize":
+                MainTabs.SelectedItem = OrganizeTab;
+                CenterTitleText.Text = "Organize";
+                break;
+            case "Duplicates":
+                MainTabs.SelectedItem = DuplicatesTab;
+                CenterTitleText.Text = "Duplicates";
+                break;
+            case "History":
+                MainTabs.SelectedItem = HistoryTab;
+                CenterTitleText.Text = "History";
+                break;
+            default:
+                MainTabs.SelectedItem = ChatTab;
+                CenterTitleText.Text = transcript.Count > 0 ? transcript[^1].Message.Split('\n')[0] : "PC Assistant";
+                if (CenterTitleText.Text.Length > 48) CenterTitleText.Text = "PC Assistant";
+                break;
+        }
+    }
+
+    void NewChat_Click(object sender, RoutedEventArgs e)
+    {
+        transcript.Clear();
+        ClearPlan();
+        NavStorage.IsChecked = true;
+        MainTabs.SelectedItem = ChatTab;
+        CenterTitleText.Text = "PC Assistant";
+        CommandBox.Focus();
+    }
+
+    void OpenStorageTab_Click(object sender, RoutedEventArgs e)
+    {
+        NavStorage.IsChecked = true;
+        MainTabs.SelectedItem = StorageTab;
+        CenterTitleText.Text = "Storage";
+    }
+
+    void RecentItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string text }) return;
+        NavStorage.IsChecked = true;
+        MainTabs.SelectedItem = ChatTab;
+        FillCommand(text);
     }
 
     void RecallCommand(int direction)

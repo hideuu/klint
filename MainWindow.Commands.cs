@@ -30,12 +30,21 @@ public partial class MainWindow
         }
     }
 
+    IReadOnlyList<FileRow>? lastCommandFiles;
+
     async Task SubmitCommand()
     {
         string text = CommandBox.Text.Trim();
         if (text.Length == 0 || IsBusy) return;
         RememberCommand(text);
         AddTranscript(text, isUser: true);
+        if (CenterTitleText.Text == "PC Assistant")
+            CenterTitleText.Text = text.Length > 48 ? text[..48] + "…" : text;
+        if (MainTabs.SelectedItem != ChatTab)
+        {
+            NavStorage.IsChecked = true;
+            MainTabs.SelectedItem = ChatTab;
+        }
         CommandBox.Clear();
         var command = StorageCommand.Parse(text);
         switch (command.Kind)
@@ -45,6 +54,7 @@ public partial class MainWindow
         }
 
         ClearPlan();
+        lastCommandFiles = null;
         int context = previewContext;
         SetCommandWorking(true);
         bool completed = false;
@@ -69,7 +79,7 @@ public partial class MainWindow
             SetCommandWorking(false);
         }
 
-        AddTranscript(CommandStatus.Text);
+        AddTranscript(CommandStatus.Text, files: lastCommandFiles);
         if (pendingPlan == null) ShowFeedback(completed ? BrainState.Success : BrainState.Error);
     }
 
@@ -94,19 +104,19 @@ public partial class MainWindow
         switch (command.Kind)
         {
             case StorageCommandKind.BiggestVideos:
-                MainTabs.SelectedItem = FindTab;
                 SearchBox.Clear();
                 FilterBox.SelectedIndex = 4;
                 RunSearch(resetSort: true);
+                lastCommandFiles = Results.Items.Cast<FileRow>().Take(5).ToList();
                 CommandStatus.Text = Results.Items.Count == 0
                     ? "No videos found in the index."
                     : $"Showing {Results.Items.Count:N0} videos by largest logical size first.";
                 return true;
             case StorageCommandKind.Find:
-                MainTabs.SelectedItem = FindTab;
                 SearchBox.Text = command.Argument;
                 FilterBox.SelectedIndex = 0;
                 RunSearch(resetSort: true);
+                lastCommandFiles = Results.Items.Cast<FileRow>().Take(5).ToList();
                 CommandStatus.Text = $"Found {Results.Items.Count:N0} name matches for {command.Argument}.";
                 return true;
             case StorageCommandKind.FolderSize:
@@ -144,9 +154,9 @@ public partial class MainWindow
 
     bool StageCommandMove(long id, string root, StorageCommand command)
     {
-        if (MainTabs.SelectedItem != FindTab)
+        if (MainTabs.SelectedItem != FindTab && MainTabs.SelectedItem != ChatTab)
         {
-            CommandStatus.Text = "Open Find to view the results before submitting a move command.";
+            CommandStatus.Text = "Run a search or open Find before submitting a move command.";
             return false;
         }
 
