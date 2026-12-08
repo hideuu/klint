@@ -92,6 +92,18 @@ public partial class MainWindow
         TranscriptList.ScrollIntoView(entry);
     }
 
+    void Transcript_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource is not ScrollViewer scroll || e.ViewportHeightChange >= 0)
+            return;
+
+        double oldOffset = e.VerticalOffset - e.VerticalChange;
+        double oldViewport = e.ViewportHeight - e.ViewportHeightChange;
+        double oldExtent = e.ExtentHeight - e.ExtentHeightChange;
+        if (oldOffset + oldViewport >= oldExtent - 0.5)
+            scroll.ScrollToBottom();
+    }
+
     void AddActivity(string message)
     {
         if (activity.Count == HistoryLimit) activity.RemoveAt(0);

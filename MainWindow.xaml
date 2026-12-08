@@ -6,26 +6,21 @@
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <Grid Margin="16">
+    <Grid Margin="20,14,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="6*" MinHeight="250"/>
+            <RowDefinition Height="5*" MinHeight="200"/>
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="224"/>
-        </Grid.ColumnDefinitions>
-
-        <Border Grid.ColumnSpan="2" Style="{StaticResource Panel}" Padding="14,9" Margin="0,0,0,10">
+        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="klint" FontWeight="Bold" FontSize="17"
+                <TextBlock Text="klint" FontFamily="{StaticResource MonoFont}" FontWeight="Bold" FontSize="22"
                            Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
                 <DockPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
                     <TextBlock Text="Folder" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -40,73 +35,151 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="0,0,10,0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
+        <Grid Grid.Row="1" Margin="0,8,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <controls:BrainCore x:Name="BrainCoreView" Margin="0,0,22,0"
+                                    ReduceMotion="{Binding IsChecked, ElementName=ReduceMotionToggle}"/>
+                <TextBlock Text="Disk" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                    <Canvas Width="36" Height="36">
+                        <Ellipse Canvas.Left="3" Canvas.Top="3" Width="30" Height="30"
+                                 Stroke="{StaticResource LineBrush}" StrokeThickness="3"/>
+                        <Path x:Name="DiskUsageRing" Stroke="{StaticResource AccentBrush}" StrokeThickness="3"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Canvas>
+                </Viewbox>
+                <TextBlock x:Name="DiskUsageText" Text="—" Style="{StaticResource Metric}" Margin="0,0,18,0"/>
+                <TextBlock Text="Indexed" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock x:Name="IndexedFilesText" Text="—" Style="{StaticResource Metric}" Margin="0,0,18,0"/>
+                <TextBlock Text="Skipped" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock x:Name="SkippedItemsText" Text="—" Style="{StaticResource Metric}" Margin="0,0,18,0"/>
+                <TextBlock Text="Last scan" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock x:Name="LastScanText" Text="—" Style="{StaticResource Metric}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            </DockPanel>
+            <CheckBox x:Name="ReduceMotionToggle" Grid.Column="1" Content="Reduce motion" VerticalAlignment="Center"/>
+        </Grid>
 
-            <Grid Margin="0,0,0,10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="156"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource Panel}" Padding="5,2" Margin="0,0,8,0">
-                    <controls:BrainCore x:Name="BrainCoreView"
-                                        ReduceMotion="{Binding IsChecked, ElementName=ReduceMotionToggle}"/>
+        <Border Grid.Row="2" Style="{StaticResource Panel}" Background="{StaticResource WindowBrush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="12,8,12,4">
+                    <TextBlock DockPanel.Dock="Top" Text="Transcript" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="ToastText" DockPanel.Dock="Top" Margin="0,0,0,4"
+                               Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Grid>
+                        <TextBlock Text="Type help for available commands." Foreground="{StaticResource MutedBrush}"
+                                   FontFamily="{StaticResource MonoFont}" Margin="0,2,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasItems, ElementName=TranscriptList}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListBox x:Name="TranscriptList" Style="{StaticResource TranscriptFeed}" AutomationProperties.Name="Transcript"
+                                 ScrollViewer.ScrollChanged="Transcript_ScrollChanged"/>
+                    </Grid>
+                </DockPanel>
+                <Border x:Name="PlanCard" Grid.Row="1" Visibility="Collapsed" Padding="12,7"
+                        Background="{StaticResource WarningPanelBrush}" BorderBrush="{StaticResource WarningBrush}" BorderThickness="0,1,0,0">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="PlanCardOffset"/>
+                    </Border.RenderTransform>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PlanTitle" Grid.ColumnSpan="2" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}"
+                                   AutomationProperties.LiveSetting="Assertive"/>
+                        <TextBox x:Name="PlanPaths" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,5" IsReadOnly="True" TextWrapping="Wrap"
+                                 MinLines="2" MaxHeight="82" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFont}"
+                                 AutomationProperties.Name="Source and destination"/>
+                        <ScrollViewer Grid.Row="2" MaxHeight="40" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="PlanDetails" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="CancelPlanBtn" Content="Cancel" Click="CancelPlan_Click"/>
+                            <Button x:Name="ConfirmPlanBtn" Content="Confirm" Margin="6,0,0,0" Click="ConfirmPlan_Click"
+                                    Background="{StaticResource WarningBrush}" Foreground="{StaticResource WindowBrush}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
-                <UniformGrid Grid.Column="1" Rows="1" VerticalAlignment="Stretch">
-                    <Border Style="{StaticResource Panel}" Padding="8" Margin="0,0,6,0">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="DISK USED" Style="{StaticResource SectionLabel}" Margin="0,0,0,4"/>
-                            <Viewbox Width="36" Height="36" HorizontalAlignment="Left">
-                                <Canvas Width="36" Height="36">
-                                    <Ellipse Canvas.Left="3" Canvas.Top="3" Width="30" Height="30"
-                                             Stroke="{StaticResource LineBrush}" StrokeThickness="3"/>
-                                    <Path x:Name="DiskUsageRing" Stroke="{StaticResource AccentBrush}" StrokeThickness="3"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                </Canvas>
-                            </Viewbox>
-                            <TextBlock x:Name="DiskUsageText" Text="—" Style="{StaticResource Metric}" FontSize="12"
-                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Panel}" Padding="8" Margin="0,0,6,0">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="INDEXED FILES" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
-                            <TextBlock x:Name="IndexedFilesText" Text="—" Style="{StaticResource Metric}"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Panel}" Padding="8" Margin="0,0,6,0">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="SKIPPED ITEMS" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
-                            <TextBlock x:Name="SkippedItemsText" Text="—" Style="{StaticResource Metric}"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Panel}" Padding="8">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="LAST SCAN" Style="{StaticResource SectionLabel}" Margin="0,0,0,5"/>
-                            <TextBlock x:Name="LastScanText" Text="—" Style="{StaticResource Metric}" FontSize="13"
-                                       TextTrimming="None" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                </UniformGrid>
-            </Grid>
 
-            <TabControl x:Name="MainTabs" Grid.Row="1" Style="{StaticResource HudTabs}"
-                        TabStripPlacement="Left" SelectionChanged="Tabs_SelectionChanged">
+                <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Label Content="_Command" Target="{Binding ElementName=CommandBox}" VerticalAlignment="Center" Padding="3,0,9,0"/>
+                        <Grid Grid.Column="1">
+                            <TextBox x:Name="CommandBox" Padding="23,5,8,5" MaxLength="32767" MinHeight="33"
+                                     FontFamily="{StaticResource MonoFont}" VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="Command"
+                                     AutomationProperties.HelpText="Press Ctrl+K to focus or type help for available commands."
+                                     PreviewKeyDown="CommandBox_PreviewKeyDown" TextChanged="CommandBox_TextChanged"
+                                     GotKeyboardFocus="CommandBox_GotKeyboardFocus" LostKeyboardFocus="CommandBox_LostKeyboardFocus"/>
+                            <TextBlock Text="❯" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource AccentBrush}" Margin="8,0,0,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        </Grid>
+                        <Button x:Name="CommandRunBtn" Grid.Column="2" Content="Run" Padding="17,5" Margin="6,0,0,0"
+                                Style="{StaticResource PrimaryButton}" Click="CommandRun_Click"/>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <Button Content="biggest videos" Tag="biggest videos" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
+                            <Button Content="undo" Tag="undo" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
+                            <Button Content="help" Tag="help" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4,0,0" MaxHeight="38" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="CommandStatus" Text="Ctrl+K focuses the command line." TextWrapping="Wrap"
+                                       FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" AutomationProperties.LiveSetting="Polite"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="220"/>
+            </Grid.ColumnDefinitions>
+            <TabControl x:Name="MainTabs" Grid.Column="0" Style="{StaticResource WorkbenchTabs}"
+                        TabStripPlacement="Top" SelectionChanged="Tabs_SelectionChanged">
                 <TabItem x:Name="FindTab" Header="Find" AutomationProperties.Name="Find">
-                    <TabItem.HeaderTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
-                                <Path Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"
-                                      StrokeThickness="1.2" Data="M 8,5 A 3,3 0 1 1 2,5 A 3,3 0 1 1 8,5 M 7,7 L 11,11"/>
-                                <TextBlock Text="{Binding}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </TabItem.HeaderTemplate>
-                    <Border Style="{StaticResource Panel}" Padding="10">
+                    <Border Style="{StaticResource Panel}" Padding="0,8,0,0" Background="Transparent" BorderThickness="0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -168,17 +241,7 @@
                 </TabItem>
 
                 <TabItem Header="Storage" AutomationProperties.Name="Storage">
-                    <TabItem.HeaderTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
-                                <Path Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"
-                                      StrokeThickness="1.2" Data="M 1,3 H 12 V 10 H 1 Z M 3,7 H 5 M 8,7 H 10"/>
-                                <TextBlock Text="{Binding}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </TabItem.HeaderTemplate>
-                    <Border Style="{StaticResource Panel}" Padding="10">
+                    <Border Style="{StaticResource Panel}" Padding="0,8,0,0" Background="Transparent" BorderThickness="0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -218,6 +281,7 @@
                                         <TreeView.ItemContainerStyle>
                                             <Style TargetType="TreeViewItem">
                                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
                                                 <Setter Property="Padding" Value="1,4"/>
                                             </Style>
                                         </TreeView.ItemContainerStyle>
@@ -253,113 +317,14 @@
                     </Border>
                 </TabItem>
             </TabControl>
-        </Grid>
-
-        <Grid Grid.Row="1" Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="3*"/>
-                <RowDefinition Height="2*"/>
-            </Grid.RowDefinitions>
-            <Border Style="{StaticResource Panel}" Padding="10" Margin="0,0,0,8">
+            <Border Grid.Column="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Margin="14,0,0,0"
+                    Padding="12,7,0,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="TRANSCRIPT" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
-                    <ListBox x:Name="TranscriptList" Style="{StaticResource TranscriptFeed}" AutomationProperties.Name="Transcript"/>
-                </DockPanel>
-            </Border>
-            <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="10">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="ACTIVITY" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
-                    <CheckBox x:Name="ReduceMotionToggle" DockPanel.Dock="Bottom" Content="Reduce motion" Margin="0,6,0,0"/>
+                    <TextBlock DockPanel.Dock="Top" Text="Activity" Style="{StaticResource SectionLabel}" Margin="0,0,0,8"/>
                     <ListBox x:Name="ActivityList" Style="{StaticResource Feed}" FontFamily="{StaticResource MonoFont}"
                              AutomationProperties.Name="Activity feed"/>
                 </DockPanel>
             </Border>
         </Grid>
-
-        <Border x:Name="PlanCard" Grid.Row="2" Visibility="Collapsed" Margin="116,10,10,0" Padding="10,8" CornerRadius="8"
-                Background="{StaticResource WarningPanelBrush}" BorderBrush="{StaticResource WarningBrush}" BorderThickness="1">
-            <Border.RenderTransform>
-                <TranslateTransform x:Name="PlanCardOffset"/>
-            </Border.RenderTransform>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="PlanTitle" Grid.ColumnSpan="2" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}"
-                           AutomationProperties.LiveSetting="Assertive"/>
-                <TextBox x:Name="PlanPaths" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,5" IsReadOnly="True" TextWrapping="Wrap"
-                         MaxHeight="70" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFont}"
-                         AutomationProperties.Name="Source and destination"/>
-                <ScrollViewer Grid.Row="2" MaxHeight="45" VerticalScrollBarVisibility="Auto">
-                    <TextBlock x:Name="PlanDetails" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                </ScrollViewer>
-                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="CancelPlanBtn" Content="Cancel" Click="CancelPlan_Click"/>
-                    <Button x:Name="ConfirmPlanBtn" Content="Confirm" Margin="6,0,0,0" Click="ConfirmPlan_Click"
-                            Background="{StaticResource WarningBrush}" Foreground="{StaticResource WindowBrush}" FontWeight="SemiBold"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Panel}" Padding="9" Margin="10,0,10,32"
-                VerticalAlignment="Bottom" IsHitTestVisible="False">
-            <Border.Visibility>
-                <Binding ElementName="ToastText" Path="Visibility"/>
-            </Border.Visibility>
-            <TextBlock x:Name="ToastText" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Style.Triggers>
-                            <Trigger Property="Text" Value="">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </Border>
-
-        <Border Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource Panel}" Margin="0,10,0,0" Padding="10,8">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Label Content="_Command" Target="{Binding ElementName=CommandBox}" VerticalAlignment="Center" Padding="3,0,9,0"/>
-                <Grid Grid.Column="1">
-                    <TextBox x:Name="CommandBox" Padding="23,5,8,5" MaxLength="32767" MinHeight="33"
-                             FontFamily="{StaticResource MonoFont}" VerticalContentAlignment="Center"
-                             AutomationProperties.HelpText="Press Ctrl+K to focus or type help for available commands."
-                             PreviewKeyDown="CommandBox_PreviewKeyDown" TextChanged="CommandBox_TextChanged"
-                             GotKeyboardFocus="CommandBox_GotKeyboardFocus" LostKeyboardFocus="CommandBox_LostKeyboardFocus"/>
-                    <TextBlock Text="❯" Foreground="{StaticResource AccentBrush}" Margin="8,0,0,0"
-                               VerticalAlignment="Center" IsHitTestVisible="False"/>
-                </Grid>
-                <Button x:Name="CommandRunBtn" Grid.Column="2" Content="Run" Padding="15,5" Margin="6,0,0,0"
-                        Style="{StaticResource PrimaryButton}" Click="CommandRun_Click"/>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
-                    <Button Content="biggest videos" Tag="biggest videos" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
-                    <Button Content="undo" Tag="undo" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
-                    <Button Content="help" Tag="help" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
-                </StackPanel>
-                <ScrollViewer Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,4,0,0" MaxHeight="46" VerticalScrollBarVisibility="Auto">
-                    <TextBlock x:Name="CommandStatus" Text="Try biggest videos or type help." TextWrapping="Wrap"
-                               Foreground="{StaticResource MutedBrush}" AutomationProperties.LiveSetting="Polite"/>
-                </ScrollViewer>
-            </Grid>
-        </Border>
     </Grid>
 </Window>

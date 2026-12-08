@@ -115,14 +115,14 @@ public partial class BrainCore : UserControl
         StopMotion();
         var (caption, accent, glow) = State switch
         {
-            BrainState.Typing => ("Typing", Color.FromRgb(122, 238, 255), 0.65),
-            BrainState.Thinking => ("Thinking", Color.FromRgb(122, 223, 243), 0.52),
-            BrainState.Scanning => ("Scanning", Color.FromRgb(107, 223, 237), 0.45),
-            BrainState.AwaitingConfirmation => ("Awaiting confirmation", Color.FromRgb(255, 195, 110), 0.52),
-            BrainState.Executing => ("Executing", Color.FromRgb(103, 226, 243), 0.52),
-            BrainState.Success => ("Success", Color.FromRgb(115, 226, 174), 0.68),
-            BrainState.Error => ("Error", Color.FromRgb(255, 139, 142), 0.61),
-            _ => ("Idle", Color.FromRgb(116, 189, 208), 0.38)
+            BrainState.Typing => ("Typing", Color.FromRgb(232, 230, 220), 0.15),
+            BrainState.Thinking => ("Thinking", Color.FromRgb(217, 119, 87), 0.20),
+            BrainState.Scanning => ("Scanning", Color.FromRgb(217, 119, 87), 0.16),
+            BrainState.AwaitingConfirmation => ("Awaiting confirmation", Color.FromRgb(228, 182, 108), 0.20),
+            BrainState.Executing => ("Executing", Color.FromRgb(217, 119, 87), 0.20),
+            BrainState.Success => ("Success", Color.FromRgb(173, 200, 143), 0.20),
+            BrainState.Error => ("Error", Color.FromRgb(242, 160, 151), 0.20),
+            _ => ("Idle", Color.FromRgb(176, 174, 165), 0.12)
         };
 
         StateLabel.Text = caption;
@@ -211,7 +211,7 @@ public partial class BrainCore : UserControl
             case BrainState.Idle:
                 AddRotation(storyboard, OuterRotation, 360, 34);
                 AddRotation(storyboard, InnerRotation, -360, 48);
-                AddPulse(storyboard, 0.57, 2.5);
+                AddPulse(storyboard, 0.22, 2.5);
                 break;
             case BrainState.Typing:
                 AddRotation(storyboard, OuterRotation, 360, 18);
@@ -224,7 +224,7 @@ public partial class BrainCore : UserControl
                 AddRotation(storyboard, RadarRotation, 360, 4.5);
                 break;
             case BrainState.AwaitingConfirmation:
-                AddPulse(storyboard, 0.82, 1.5);
+                AddPulse(storyboard, 0.32, 1.5);
                 break;
             case BrainState.Executing:
                 AddRotation(storyboard, InnerRotation, 360, 6);
