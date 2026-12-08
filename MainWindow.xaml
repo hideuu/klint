@@ -200,7 +200,8 @@
                                                     Padding="0" ClipToBounds="True" Visibility="Collapsed">
                                                 <DataGrid ItemsSource="{Binding Files}" AutoGenerateColumns="False" IsReadOnly="True"
                                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                                                          BorderThickness="0" MaxHeight="220" IsHitTestVisible="True">
+                                                          BorderThickness="0" MaxHeight="220" IsHitTestVisible="True"
+                                                          SelectionMode="Single" SelectionChanged="InlineTable_SelectionChanged">
                                                     <DataGrid.Columns>
                                                         <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource ResultText}"/>
                                                         <DataGridTextColumn Header="On disk" Binding="{Binding OnDiskText}" Width="90" ElementStyle="{StaticResource ResultNumber}"/>

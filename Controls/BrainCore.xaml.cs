@@ -85,6 +85,7 @@ public partial class BrainCore : UserControl
         }
 
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
+        ThemeManager.ThemeChanged += OnThemeChanged;
         UpdateMotion();
     }
 
@@ -99,8 +100,11 @@ public partial class BrainCore : UserControl
         }
 
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
+        ThemeManager.ThemeChanged -= OnThemeChanged;
         StopMotion();
     }
+
+    private void OnThemeChanged() => UpdateState();
 
     private void OnWindowChanged(object? sender, EventArgs e) => UpdateMotion();
 
@@ -113,16 +117,17 @@ public partial class BrainCore : UserControl
     private void UpdateState()
     {
         StopMotion();
+        var terracotta = ThemeManager.IsLight ? Color.FromRgb(196, 85, 45) : Color.FromRgb(209, 97, 55);
         var (caption, accent, glow) = State switch
         {
-            BrainState.Typing => ("TYPING", Color.FromRgb(196, 85, 45), 0.16),
-            BrainState.Thinking => ("THINKING", Color.FromRgb(196, 85, 45), 0.24),
-            BrainState.Scanning => ("SCANNING", Color.FromRgb(196, 85, 45), 0.22),
+            BrainState.Typing => ("TYPING", terracotta, 0.16),
+            BrainState.Thinking => ("THINKING", terracotta, 0.24),
+            BrainState.Scanning => ("SCANNING", terracotta, 0.22),
             BrainState.AwaitingConfirmation => ("AWAITING CONFIRMATION", Color.FromRgb(208, 107, 67), 0.24),
-            BrainState.Executing => ("EXECUTING", Color.FromRgb(196, 85, 45), 0.24),
-            BrainState.Success => ("COMPLETED", Color.FromRgb(74, 124, 89), 0.20),
+            BrainState.Executing => ("EXECUTING", terracotta, 0.24),
+            BrainState.Success => ("COMPLETED", ThemeManager.IsLight ? Color.FromRgb(74, 124, 89) : Color.FromRgb(173, 200, 143), 0.20),
             BrainState.Error => ("ERROR", Color.FromRgb(208, 72, 62), 0.22),
-            _ => ("READY", Color.FromRgb(196, 85, 45), 0.14)
+            _ => ("READY", terracotta, 0.14)
         };
 
         StateLabel.Text = caption;

@@ -52,6 +52,12 @@ public partial class MainWindow
 
     void ThemeToggle_Click(object sender, RoutedEventArgs e) => ThemeManager.CycleMode();
 
+    void InlineTable_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is DataGrid { SelectedItem: FileRow row } && Results.Items.Contains(row))
+            Results.SelectedItem = row;
+    }
+
     void AnimatePlanEntrance()
     {
         if (!IsActive || WindowState == WindowState.Minimized || !PlanCard.IsVisible ||
