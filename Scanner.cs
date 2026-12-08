@@ -1,8 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using Microsoft.Data.Sqlite;
-using Microsoft.Win32.SafeHandles;
 
 namespace PCAssistant;
 
@@ -14,8 +12,8 @@ public static class Scanner
     // .NET has no named members for the two "recall" flags, so use their raw Win32 values.
     const FileAttributes RecallOnOpen = (FileAttributes)0x00040000;
     const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
-    const FileAttributes SkipAttrs = FileAttributes.ReparsePoint | FileAttributes.Offline |
-                                     RecallOnOpen | RecallOnDataAccess;
+    internal const FileAttributes SkipAttrs = FileAttributes.ReparsePoint | FileAttributes.Offline |
+                                              RecallOnOpen | RecallOnDataAccess;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern uint GetCompressedFileSizeW(string lpFileName, out uint lpFileSizeHigh);
@@ -23,28 +21,6 @@ public static class Scanner
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool GetDiskFreeSpaceW(string lpRootPathName, out uint sectorsPerCluster,
         out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern SafeFileHandle CreateFileW(string lpFileName, uint access, uint share,
-        IntPtr security, uint disposition, uint flags, IntPtr template);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetFileInformationByHandle(SafeFileHandle handle, out ByHandleFileInfo info);
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct ByHandleFileInfo
-    {
-        public uint FileAttributes;
-        public FILETIME CreationTime;
-        public FILETIME LastAccessTime;
-        public FILETIME LastWriteTime;
-        public uint VolumeSerialNumber;
-        public uint FileSizeHigh;
-        public uint FileSizeLow;
-        public uint NumberOfLinks;
-        public uint FileIndexHigh;
-        public uint FileIndexLow;
-    }
 
     static long ClusterSizeFor(string root)
     {
@@ -68,18 +44,10 @@ public static class Scanner
         return (actual + cluster - 1) / cluster * cluster;
     }
 
-    // Returns an ID shared by all hard links to the same data, or null if the file has only one link.
-    static string? HardLinkId(string path)
-    {
-        // Access 0 = query attributes only. Share 7 = read|write|delete. 3 = OPEN_EXISTING. 0x02000000 = BACKUP_SEMANTICS.
-        using var h = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
-        if (h.IsInvalid) return null;
-        if (!GetFileInformationByHandle(h, out var info)) return null;
-        if (info.NumberOfLinks <= 1) return null;
-        return $"{info.VolumeSerialNumber:x}-{info.FileIndexHigh:x}-{info.FileIndexLow:x}";
-    }
+    public static ScanResult Scan(long rootId, string root, IProgress<int>? progress, CancellationToken ct) =>
+        MoveJournal.Exclusive(() => ScanCore(rootId, root, progress, ct));
 
-    public static ScanResult Scan(long rootId, string root, IProgress<int>? progress, CancellationToken ct)
+    static ScanResult ScanCore(long rootId, string root, IProgress<int>? progress, CancellationToken ct)
     {
         using var conn = Db.Open();
         long gen = Db.NextGeneration(conn, rootId);
@@ -92,10 +60,11 @@ public static class Scanner
         using var up = conn.CreateCommand();
         up.Transaction = tx;
         up.CommandText = @"
-INSERT INTO Files(RootId,RelPath,Name,Ext,Size,SizeOnDisk,ModifiedUtc,Generation,FileId)
-VALUES($root,$rel,$name,$ext,$size,$disk,$mod,$gen,$fid)
+INSERT INTO Files(RootId,RelPath,Name,Ext,Size,SizeOnDisk,ModifiedUtc,Generation,FileId,MoveIdentity)
+VALUES($root,$rel,$name,$ext,$size,$disk,$mod,$gen,$fid,$identity)
 ON CONFLICT(RootId,RelPath) DO UPDATE SET
-    Name=$name, Ext=$ext, Size=$size, SizeOnDisk=$disk, ModifiedUtc=$mod, Generation=$gen, FileId=$fid;";
+    Name=$name, Ext=$ext, Size=$size, SizeOnDisk=$disk, ModifiedUtc=$mod, Generation=$gen, FileId=$fid,
+    MoveIdentity=$identity;";
         var pRoot = up.Parameters.Add("$root", SqliteType.Integer);
         var pRel = up.Parameters.Add("$rel", SqliteType.Text);
         var pName = up.Parameters.Add("$name", SqliteType.Text);
@@ -105,6 +74,7 @@ ON CONFLICT(RootId,RelPath) DO UPDATE SET
         var pMod = up.Parameters.Add("$mod", SqliteType.Text);
         var pGen = up.Parameters.Add("$gen", SqliteType.Integer);
         var pFid = up.Parameters.Add("$fid", SqliteType.Text);
+        var pIdentity = up.Parameters.Add("$identity", SqliteType.Text);
 
         var stack = new Stack<string>();
         stack.Push(root);
@@ -135,8 +105,10 @@ ON CONFLICT(RootId,RelPath) DO UPDATE SET
                     pDisk.Value = SizeOnDisk(f.FullName, f.Length, cluster);
                     pMod.Value = f.LastWriteTimeUtc.ToString("o");
                     pGen.Value = gen;
-                    string? fid = HardLinkId(f.FullName);
+                    using var handle = MoveFileSystem.Open(f.FullName, 0, 7);
+                    string? identity = MoveFileSystem.Identity(handle, out string? fid);
                     pFid.Value = fid == null ? DBNull.Value : fid;
+                    pIdentity.Value = identity == null ? DBNull.Value : identity;
                     up.ExecuteNonQuery();
 
                     count++;

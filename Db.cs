@@ -23,8 +23,10 @@ public static class Db
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DbPath)!);
         using var conn = Open();
+        using var tx = conn.BeginTransaction();
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = @"
 CREATE TABLE IF NOT EXISTS Roots (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,19 +51,23 @@ CREATE INDEX IF NOT EXISTS idx_files_mod ON Files(ModifiedUtc);";
         }
 
         // Milestone 2 columns. Safe to run on a database created by Milestone 1.
-        AddColumnIfMissing(conn, "Files", "FileId", "TEXT");
-        AddColumnIfMissing(conn, "Roots", "LastScanUtc", "TEXT");
-        AddColumnIfMissing(conn, "Roots", "Skipped", "INTEGER");
-        AddColumnIfMissing(conn, "Roots", "ScanCompleted", "INTEGER");
+        AddColumnIfMissing(conn, tx, "Files", "FileId", "TEXT");
+        AddColumnIfMissing(conn, tx, "Files", "MoveIdentity", "TEXT");
+        AddColumnIfMissing(conn, tx, "Roots", "LastScanUtc", "TEXT");
+        AddColumnIfMissing(conn, tx, "Roots", "Skipped", "INTEGER");
+        AddColumnIfMissing(conn, tx, "Roots", "ScanCompleted", "INTEGER");
+        tx.Commit();
     }
 
-    static void AddColumnIfMissing(SqliteConnection conn, string table, string column, string type)
+    static void AddColumnIfMissing(SqliteConnection conn, SqliteTransaction tx, string table, string column, string type)
     {
         using var chk = conn.CreateCommand();
+        chk.Transaction = tx;
         chk.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name='{column}'";
         if ((long)chk.ExecuteScalar()! > 0) return;
 
         using var alter = conn.CreateCommand();
+        alter.Transaction = tx;
         alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {type}";
         alter.ExecuteNonQuery();
     }
@@ -139,7 +145,7 @@ CREATE INDEX IF NOT EXISTS idx_files_mod ON Files(ModifiedUtc);";
         using var cmd = conn.CreateCommand();
 
         string escaped = text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-        var sql = "SELECT RelPath, Name, Ext, Size, SizeOnDisk, ModifiedUtc FROM Files " +
+        var sql = "SELECT RelPath, Name, Ext, Size, SizeOnDisk, ModifiedUtc, MoveIdentity FROM Files " +
                   "WHERE RootId=$r AND Name LIKE $q ESCAPE '\\'";
         cmd.Parameters.AddWithValue("$r", rootId);
         cmd.Parameters.AddWithValue("$q", "%" + escaped + "%");
@@ -169,6 +175,7 @@ CREATE INDEX IF NOT EXISTS idx_files_mod ON Files(ModifiedUtc);";
                 Ext = rd.GetString(2),
                 Size = rd.GetInt64(3),
                 SizeOnDisk = rd.GetInt64(4),
+                MoveIdentity = rd.IsDBNull(6) ? null : rd.GetString(6),
                 ModifiedLocal = DateTime.Parse(rd.GetString(5), null,
                     System.Globalization.DateTimeStyles.RoundtripKind).ToLocalTime()
             });

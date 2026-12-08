@@ -30,6 +30,8 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="SearchBox" Grid.Column="0" Padding="4" KeyDown="SearchBox_KeyDown"/>
                         <ComboBox x:Name="FilterBox" Grid.Column="1" Width="130" Margin="8,0,0,0" SelectedIndex="0">
@@ -41,10 +43,13 @@
                         </ComboBox>
                         <Button Grid.Column="2" Content="Search" Padding="12,4" Margin="8,0,0,0" Click="Search_Click"/>
                         <Button Grid.Column="3" Content="Open location" Padding="12,4" Margin="8,0,0,0" Click="OpenLocation_Click"/>
+                        <Button x:Name="MoveBtn" Grid.Column="4" Content="Move selected" Padding="12,4" Margin="8,0,0,0" IsEnabled="False" Click="Move_Click"/>
+                        <Button x:Name="UndoBtn" Grid.Column="5" Content="Undo last move" Padding="12,4" Margin="8,0,0,0" IsEnabled="False" Click="Undo_Click"/>
                     </Grid>
 
                     <DataGrid x:Name="Results" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
-                              SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                              SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              SelectionChanged="Results_SelectionChanged">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                             <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="2*"/>
@@ -55,7 +60,13 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,8,0,0" Text="Choose a folder to begin."/>
+                    <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                        <TextBlock x:Name="StatusText" Text="Choose a folder to begin." TextWrapping="Wrap"/>
+                        <Expander x:Name="RecoveryNotice" Margin="0,4,0,0" Visibility="Collapsed">
+                            <TextBox x:Name="RecoveryPaths" IsReadOnly="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" MaxHeight="120"/>
+                        </Expander>
+                    </StackPanel>
                 </Grid>
             </TabItem>
 

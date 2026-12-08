@@ -11,6 +11,7 @@ public class FileRow
     public long Size { get; set; }
     public long SizeOnDisk { get; set; }
     public DateTime ModifiedLocal { get; set; }
+    internal string? MoveIdentity { get; set; }
 
     public string SizeText => FormatSize(Size);
     public string OnDiskText => FormatSize(SizeOnDisk);
