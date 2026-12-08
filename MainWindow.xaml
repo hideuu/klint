@@ -201,7 +201,8 @@
                                                 <DataGrid ItemsSource="{Binding Files}" AutoGenerateColumns="False" IsReadOnly="True"
                                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                                                           BorderThickness="0" MaxHeight="220" IsHitTestVisible="True"
-                                                          SelectionMode="Single" SelectionChanged="InlineTable_SelectionChanged">
+                                                          SelectionMode="Single" SelectionChanged="InlineTable_SelectionChanged"
+                                                          MouseDoubleClick="InlineTable_MouseDoubleClick">
                                                     <DataGrid.Columns>
                                                         <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource ResultText}"/>
                                                         <DataGridTextColumn Header="On disk" Binding="{Binding OnDiskText}" Width="90" ElementStyle="{StaticResource ResultNumber}"/>

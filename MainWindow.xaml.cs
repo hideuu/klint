@@ -57,6 +57,8 @@ public partial class MainWindow : Window
         RunSearch();
         RefreshStats();
         UpdateBusyControls();
+        if (rootId is { } id && rootPath is { } path)
+            _ = RefreshHudStorageAsync(id, path);
     }
 
     async void Scan_Click(object sender, RoutedEventArgs e)
@@ -112,6 +114,8 @@ public partial class MainWindow : Window
             RefreshAfterAction();
             UpdateBusyControls();
             if (outcome is { } state) ShowFeedback(state, toast);
+            if (rootId == id && rootPath == path)
+                _ = RefreshHudStorageAsync(id, path);
         }
     }
 
@@ -408,6 +412,23 @@ public partial class MainWindow : Window
         HudTotalSizeText.Text = "";
         HudStorageEmptyText.Visibility = Visibility.Visible;
         StorageStatus.Text = "Click Analyze sizes to build the folder tree.";
+    }
+
+    async Task RefreshHudStorageAsync(long id, string path)
+    {
+        try
+        {
+            var result = await Task.Run(() => StorageTree.Build(id, path));
+            if (rootId != id || rootPath != path) return;
+            SizeTree.ItemsSource = new[] { result.Root };
+            HudStorageList.ItemsSource = result.Root.Children.Take(4).ToList();
+            HudTotalSizeText.Text = result.Root.Children.Count > 0 ? $"{result.Root.OnDiskText} on disk" : "";
+            HudStorageEmptyText.Visibility = result.Root.Children.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch
+        {
+            // Keep HUD responsive if background tree build fails.
+        }
     }
 
     // ---------- Storage tab ----------

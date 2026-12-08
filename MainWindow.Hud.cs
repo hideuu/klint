@@ -58,6 +58,12 @@ public partial class MainWindow
             Results.SelectedItem = row;
     }
 
+    void InlineTable_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGrid { SelectedItem: FileRow row } && File.Exists(row.FullPath))
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{row.FullPath}\"");
+    }
+
     void AnimatePlanEntrance()
     {
         if (!IsActive || WindowState == WindowState.Minimized || !PlanCard.IsVisible ||
