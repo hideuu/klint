@@ -90,8 +90,12 @@
                     <TextBlock x:Name="FolderText" FontFamily="{StaticResource MonoFont}" FontSize="11"
                                Foreground="{DynamicResource TextBrush}" Text="No folder selected"
                                TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                    <TextBlock Text="Dark / Light follows Windows" FontSize="11"
-                               Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,6"/>
+                    <Button x:Name="ThemeToggleBtn" Click="ThemeToggle_Click" Style="{StaticResource RecentItemButton}"
+                            Padding="0,3" MinHeight="22" Margin="0,2,0,4"
+                            ToolTip="Click to switch between Auto, Dark, and Light mode">
+                        <TextBlock x:Name="ThemeToggleText" Text="Dark / Light follows Windows" FontSize="11"
+                                   Foreground="{DynamicResource MutedBrush}"/>
+                    </Button>
                     <CheckBox x:Name="ReduceMotionToggle" Content="Reduce motion" FontSize="11" VerticalAlignment="Center"/>
                 </StackPanel>
 

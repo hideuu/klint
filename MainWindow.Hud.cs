@@ -40,9 +40,17 @@ public partial class MainWindow
         RecentList.ItemsSource = recentItems;
         Deactivated += (_, _) => StopPlanEntrance();
         ReduceMotionToggle.Checked += (_, _) => StopPlanEntrance();
+        SourceInitialized += (_, _) => ThemeManager.ApplyTitleBar(this);
+        ThemeManager.ThemeChanged += RefreshThemeLabel;
+        Closed += (_, _) => ThemeManager.ThemeChanged -= RefreshThemeLabel;
+        RefreshThemeLabel();
         RefreshStats();
         RefreshBrain();
     }
+
+    void RefreshThemeLabel() => ThemeToggleText.Text = ThemeManager.DisplayLabel;
+
+    void ThemeToggle_Click(object sender, RoutedEventArgs e) => ThemeManager.CycleMode();
 
     void AnimatePlanEntrance()
     {
