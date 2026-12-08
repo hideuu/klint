@@ -411,6 +411,7 @@
                                             <DataTemplate>
                                                 <TextBox Text="{Binding Destination, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                          ToolTip="{Binding Destination}" TextChanged="BatchDestination_TextChanged"
+                                                         Padding="6,2" FontSize="12" VerticalContentAlignment="Center"
                                                          AutomationProperties.Name="Destination file path"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -459,7 +460,8 @@
                                     <DataGridTemplateColumn Header="Keeper" Width="95">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Button Content="{Binding KeeperLabel}" IsEnabled="{Binding CanKeep}" Click="ChooseKeeper_Click"/>
+                                                <Button Content="{Binding KeeperLabel}" IsEnabled="{Binding CanKeep}" Click="ChooseKeeper_Click"
+                                                        Padding="8,2" MinHeight="24" FontSize="12"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>

@@ -218,10 +218,11 @@ public partial class MainWindow
 
     void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.K or Key.Z)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.K or Key.Z or Key.T)
         {
             e.Handled = true;
             if (e.Key == Key.Z) FillCommand("undo");
+            else if (e.Key == Key.T) ThemeManager.CycleMode();
             else CommandBox.Focus();
         }
         else if (e.Key == Key.Escape && (pendingPlan != null || CommandBox.Text.Length > 0))
