@@ -124,6 +124,15 @@ CREATE INDEX IF NOT EXISTS idx_files_mod ON Files(ModifiedUtc);";
         return new RootInfo(skipped, completed, when);
     }
 
+    internal static long CountIndexedFiles(long rootId)
+    {
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM Files WHERE RootId=$r";
+        cmd.Parameters.AddWithValue("$r", rootId);
+        return (long)cmd.ExecuteScalar()!;
+    }
+
     public static List<FileEntry> GetAllFiles(long rootId)
     {
         var list = new List<FileEntry>();

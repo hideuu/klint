@@ -3,7 +3,9 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Win32;
+using PCAssistant.Controls;
 
 namespace PCAssistant;
 
@@ -14,12 +16,15 @@ public partial class MainWindow : Window
     CancellationTokenSource? cts;
     bool analyzing;
     MovePlan? pendingPlan;
+    int previewContext;
 
     public MainWindow()
     {
         InitializeComponent();
         Db.Init();
         MoveJournal.Init();
+        InitializeHud();
+        UpdateBusyControls();
     }
 
     static readonly string[]?[] Filters =
@@ -33,71 +38,110 @@ public partial class MainWindow : Window
 
     void Choose_Click(object sender, RoutedEventArgs e)
     {
+        if (IsBusy) return;
         var dlg = new OpenFolderDialog();
         if (dlg.ShowDialog(this) != true) return;
 
         ClearPlan();
+        ClearFeedback();
         rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dlg.FolderName));
         rootId = Db.GetOrCreateRoot(rootPath);
         FolderText.Text = rootPath;
-        ScanBtn.IsEnabled = true;
         InvalidateStorage();
         RefreshRecovery();
         RunSearch();
-        UpdateMoveButtons();
+        RefreshStats();
+        UpdateBusyControls();
     }
 
     async void Scan_Click(object sender, RoutedEventArgs e)
     {
-        if (rootId == null || rootPath == null || cts != null || analyzing) return;
+        if (rootId == null || rootPath == null || IsBusy) return;
 
         ClearPlan();
+        ClearFeedback();
         long id = rootId.Value;
         string path = rootPath;
         cts = new CancellationTokenSource();
         var token = cts.Token;
 
-        ScanBtn.IsEnabled = false;
-        ChooseBtn.IsEnabled = false;
         CancelBtn.IsEnabled = true;
-        AnalyzeBtn.IsEnabled = false;
-        UpdateMoveButtons();
+        UpdateBusyControls();
         StatusText.Text = "Scanning...";
+        BrainCoreView.ProgressText = "0 files scanned";
+        AddActivity("Scan started.");
 
-        var progress = new Progress<int>(n => StatusText.Text = $"Scanning... {n:N0} files");
+        var progress = new Progress<int>(n =>
+        {
+            if (cts?.Token != token) return;
+            StatusText.Text = $"Scanning... {n:N0} files";
+            BrainCoreView.ProgressText = $"{n:N0} files scanned";
+        });
+        BrainState? outcome = null;
+        string? toast = null;
         try
         {
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
             var result = await Task.Run(() => Scanner.Scan(id, path, progress, token));
             StatusText.Text = result.Completed
                 ? $"Scan done: {result.Files:N0} files, {result.Skipped:N0} skipped."
                 : $"Scan cancelled after {result.Files:N0} files. Old rows kept.";
+            if (result.Completed)
+            {
+                outcome = BrainState.Success;
+                toast = $"Scan complete: {result.Files:N0} files";
+            }
         }
         catch (Exception ex)
         {
             StatusText.Text = "Scan failed: " + ex.Message;
+            outcome = BrainState.Error;
         }
         finally
         {
             cts.Dispose();
             cts = null;
-            ScanBtn.IsEnabled = true;
-            ChooseBtn.IsEnabled = true;
+            BrainCoreView.ProgressText = "";
             CancelBtn.IsEnabled = false;
-            AnalyzeBtn.IsEnabled = true;
-            InvalidateStorage();
-            RefreshRecovery();
-            RunSearch(keepStatus: true);
-            UpdateMoveButtons();
+            AddActivity(StatusText.Text);
+            RefreshAfterAction();
+            UpdateBusyControls();
+            if (outcome is { } state) ShowFeedback(state, toast);
         }
     }
 
     void Cancel_Click(object sender, RoutedEventArgs e) => cts?.Cancel();
 
-    void Search_Click(object sender, RoutedEventArgs e) => RunSearch();
+    async void Search_Click(object sender, RoutedEventArgs e) => await SearchFromFind();
 
-    void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    async void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) RunSearch();
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await SearchFromFind();
+    }
+
+    async Task SearchFromFind()
+    {
+        if (IsBusy || rootId == null) return;
+        ClearPlan();
+        SetCommandWorking(true);
+        try
+        {
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            RunSearch();
+            ShowFeedback(BrainState.Success);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            StatusText.Text = "Klint could not read the index. Try the search again.";
+            AddActivity(StatusText.Text);
+            ShowFeedback(BrainState.Error);
+        }
+        finally
+        {
+            SetCommandWorking(false);
+        }
     }
 
     void RunSearch(bool keepStatus = false, bool resetSort = false)
@@ -145,33 +189,42 @@ public partial class MainWindow : Window
     void UpdateMoveButtons()
     {
         if (MoveBtn == null || UndoBtn == null || Results == null) return;
-        UndoBtn.IsEnabled = rootId != null && cts == null && !analyzing;
+        UndoBtn.IsEnabled = rootId != null && !IsBusy;
         MoveBtn.IsEnabled = UndoBtn.IsEnabled && Results.SelectedItem is FileRow;
     }
 
     void Move_Click(object sender, RoutedEventArgs e)
     {
-        if (rootId is not { } id || rootPath is not { } path || cts != null || analyzing ||
+        if (rootId is not { } id || rootPath is not { } path || IsBusy ||
             Results.SelectedItem is not FileRow row) return;
 
         ClearPlan();
+        int context = previewContext;
         var dialog = new OpenFolderDialog { Title = "Choose a destination inside the active folder", InitialDirectory = path };
-        if (dialog.ShowDialog(this) == true)
-            StagePlan(() => MoveJournal.PreviewMove(id, path, row, dialog.FolderName), $"Move the selected file {row.Name}.");
+        if (dialog.ShowDialog(this) == true && context == previewContext)
+            ReportPreview(StagePlan(() => MoveJournal.PreviewMove(id, path, row, dialog.FolderName),
+                $"Move the selected file {row.Name}."));
     }
 
     void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (rootId is not { } id || rootPath is not { } path || cts != null || analyzing) return;
-        StageUndo(id, path);
+        if (rootId is not { } id || rootPath is not { } path || IsBusy) return;
+        ReportPreview(StageUndo(id, path));
     }
 
-    void StageUndo(long id, string path) =>
+    void ReportPreview(bool staged)
+    {
+        AddTranscript(CommandStatus.Text);
+        if (!staged) ShowFeedback(BrainState.Error);
+    }
+
+    bool StageUndo(long id, string path) =>
         StagePlan(() => MoveJournal.PreviewUndo(id, path), "Reverse the last completed move for this folder.", refreshAfterPreview: true);
 
-    void StagePlan(Func<MovePlan> preview, string reason, bool refreshAfterPreview = false)
+    bool StagePlan(Func<MovePlan> preview, string reason, bool refreshAfterPreview = false)
     {
         ClearPlan();
+        ClearFeedback();
         MovePlan? plan = null;
         try
         {
@@ -190,10 +243,10 @@ public partial class MainWindow : Window
             if (refreshAfterPreview) RefreshAfterAction();
         }
 
-        if (plan == null) return;
+        if (plan == null) return false;
         pendingPlan = plan;
         PlanTitle.Text = plan.UndoOf == null ? "Review move" : "Review undo";
-        PlanPaths.Text = $"From\n{plan.Source}\n\nTo\n{plan.Destination}";
+        PlanPaths.Text = $"From  {plan.Source}\nTo    {plan.Destination}";
         string recovery = plan.UndoOf == null
             ? "Use Undo last move to restore the file when its original path is free."
             : "This restores the original location. You can move the file again.";
@@ -201,41 +254,65 @@ public partial class MainWindow : Window
         CommandStatus.Text = "Review the paths, then confirm or cancel.";
         ConfirmPlanBtn.Tag = plan.Id;
         PlanCard.Visibility = Visibility.Visible;
+        AnimatePlanEntrance();
+        AddActivity(plan.UndoOf == null ? "Move preview ready." : "Undo preview ready.");
+        RefreshBrain();
+        return true;
     }
 
     void ClearPlan(string message = "The preview expired. Start the move or undo again.")
     {
+        previewContext++;
         if (pendingPlan == null) return;
         pendingPlan = null;
         ConfirmPlanBtn.Tag = null;
+        StopPlanEntrance();
         PlanCard.Visibility = Visibility.Collapsed;
         CommandStatus.Text = message;
+        RefreshBrain();
     }
 
-    void ConfirmPlan_Click(object sender, RoutedEventArgs e) => ConfirmPlan(ConfirmPlanBtn.Tag as string);
+    async void ConfirmPlan_Click(object sender, RoutedEventArgs e) => await ConfirmPlan(ConfirmPlanBtn.Tag as string);
     void CancelPlan_Click(object sender, RoutedEventArgs e) => CancelPlan();
 
     void CancelPlan()
     {
         if (pendingPlan == null)
+        {
             CommandStatus.Text = "There is no preview to cancel.";
+            ShowFeedback(BrainState.Error);
+        }
         else
+        {
             ClearPlan("Preview cancelled.");
+            AddActivity(CommandStatus.Text);
+        }
+        AddTranscript(CommandStatus.Text);
     }
 
-    void ConfirmPlan(string? displayedId)
+    async Task ConfirmPlan(string? displayedId)
     {
+        if (executing) return;
         var plan = pendingPlan;
         ClearPlan();
-        if (plan == null || plan.Id != displayedId || plan.RootId != rootId || plan.Root != rootPath || cts != null || analyzing)
+        if (plan == null || plan.Id != displayedId || plan.RootId != rootId || plan.Root != rootPath || IsBusy)
         {
             CommandStatus.Text = "There is no active preview to confirm.";
+            AddTranscript(CommandStatus.Text);
+            ShowFeedback(BrainState.Error);
             return;
         }
 
+        ClearFeedback();
+        executing = true;
+        UpdateBusyControls();
+        bool completed = false;
         try
         {
-            CommandStatus.Text = MoveJournal.Execute(plan);
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var result = MoveJournal.Execute(plan);
+            completed = result.Completed;
+            CommandStatus.Text = result.Message;
         }
         catch (IOException ex)
         {
@@ -247,7 +324,18 @@ public partial class MainWindow : Window
         }
         finally
         {
-            RefreshAfterAction();
+            try
+            {
+                AddTranscript(CommandStatus.Text);
+                AddActivity(completed ? (plan.UndoOf == null ? "Move completed." : "Undo completed.") : CommandStatus.Text);
+                RefreshAfterAction();
+            }
+            finally
+            {
+                executing = false;
+                UpdateBusyControls();
+                ShowFeedback(completed ? BrainState.Success : BrainState.Error);
+            }
         }
     }
 
@@ -255,7 +343,16 @@ public partial class MainWindow : Window
     {
         InvalidateStorage();
         RefreshRecovery();
-        RunSearch(keepStatus: true);
+        try
+        {
+            RunSearch(keepStatus: true);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            Results.ItemsSource = null;
+            AddActivity("Search results could not be refreshed.");
+        }
+        RefreshStats();
     }
 
     void RefreshRecovery()
@@ -286,7 +383,7 @@ public partial class MainWindow : Window
 
     async void Analyze_Click(object sender, RoutedEventArgs e)
     {
-        if (cts != null || analyzing) return;
+        if (IsBusy) return;
         if (rootId == null || rootPath == null)
         {
             StorageStatus.Text = "Choose a folder and scan it first.";
@@ -296,11 +393,13 @@ public partial class MainWindow : Window
         long id = rootId.Value;
         string path = rootPath;
         ClearPlan();
+        ClearFeedback();
         SetAnalyzing(true);
         StorageStatus.Text = "Calculating...";
 
         try
         {
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
             var result = await Task.Run(() => StorageTree.Build(id, path));
             SizeTree.ItemsSource = new[] { result.Root };
 
@@ -324,10 +423,14 @@ public partial class MainWindow : Window
                     status += " That scan was cancelled, so totals may be incomplete.";
             }
             StorageStatus.Text = status;
+            AddActivity($"Size analysis finished for {result.Files:N0} files.");
+            ShowFeedback(BrainState.Success);
         }
         catch (Exception ex)
         {
             StorageStatus.Text = "Analyze failed: " + ex.Message;
+            AddActivity(StorageStatus.Text);
+            ShowFeedback(BrainState.Error);
         }
         finally
         {
@@ -338,10 +441,7 @@ public partial class MainWindow : Window
     void SetAnalyzing(bool value)
     {
         analyzing = value;
-        ScanBtn.IsEnabled = !value;
-        ChooseBtn.IsEnabled = !value;
-        AnalyzeBtn.IsEnabled = !value;
-        UpdateMoveButtons();
+        UpdateBusyControls();
     }
 
     void OpenFolder_Click(object sender, RoutedEventArgs e)

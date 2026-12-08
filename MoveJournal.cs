@@ -6,6 +6,7 @@ namespace PCAssistant;
 
 internal sealed record MovePlan(string Id, long RootId, string Root, string Source,
                                 string Destination, string Identity, string? UndoOf);
+internal sealed record MoveOutcome(bool Completed, string Message);
 
 internal static class MoveJournal
 {
@@ -74,7 +75,7 @@ internal static class MoveJournal
             .ToList();
     });
 
-    internal static string Execute(MovePlan plan) => Exclusive(() =>
+    internal static MoveOutcome Execute(MovePlan plan) => Exclusive(() =>
     {
         using var conn = Db.Open();
         Reconcile(conn, plan.RootId, plan.Root);
@@ -106,14 +107,14 @@ internal static class MoveJournal
         {
             string status = ReconcileAction(conn, plan, ex.Message);
             if (status == "review")
-                return ex.Message + " Check both paths in the recovery notice.";
+                return new MoveOutcome(false, ex.Message + " Check both paths in the recovery notice.");
             if (status == "failed")
-                return ex.Message;
-            return CompletedMessage(plan);
+                return new MoveOutcome(false, ex.Message);
+            return new MoveOutcome(true, CompletedMessage(plan));
         }
 
         Finish(conn, plan, "done", null);
-        return CompletedMessage(plan);
+        return new MoveOutcome(true, CompletedMessage(plan));
     });
 
     static string NewId() => Guid.NewGuid().ToString("N");

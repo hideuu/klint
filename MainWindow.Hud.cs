@@ -1,0 +1,240 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Microsoft.Data.Sqlite;
+using PCAssistant.Controls;
+
+namespace PCAssistant;
+
+public partial class MainWindow
+{
+    sealed record TranscriptEntry(string Message, bool IsUser);
+
+    const int HistoryLimit = 50;
+    readonly ObservableCollection<TranscriptEntry> transcript = new();
+    readonly ObservableCollection<string> activity = new();
+    readonly List<string> commandHistory = new();
+    int historyPosition;
+    string historyDraft = "";
+    int feedbackVersion;
+    BrainState? feedback;
+    bool commandWorking;
+    bool executing;
+    bool typing;
+
+    bool IsBusy => cts != null || analyzing || commandWorking || executing;
+
+    void InitializeHud()
+    {
+        TranscriptList.ItemsSource = transcript;
+        ActivityList.ItemsSource = activity;
+        Deactivated += (_, _) => StopPlanEntrance();
+        ReduceMotionToggle.Checked += (_, _) => StopPlanEntrance();
+        RefreshStats();
+        RefreshBrain();
+    }
+
+    void AnimatePlanEntrance()
+    {
+        if (!IsActive || WindowState == WindowState.Minimized || !PlanCard.IsVisible ||
+            ReduceMotionToggle.IsChecked == true || !SystemParameters.ClientAreaAnimation) return;
+
+        PlanCardOffset.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(9, 0, TimeSpan.FromMilliseconds(160))
+            {
+                DecelerationRatio = 0.8,
+                FillBehavior = FillBehavior.Stop
+            });
+    }
+
+    void StopPlanEntrance() => PlanCardOffset.BeginAnimation(TranslateTransform.YProperty, null);
+
+    void RefreshBrain()
+    {
+        if (BrainCoreView == null) return;
+        BrainCoreView.State = executing ? BrainState.Executing
+            : cts != null ? BrainState.Scanning
+            : analyzing || commandWorking ? BrainState.Thinking
+            : pendingPlan != null ? BrainState.AwaitingConfirmation
+            : feedback ?? (typing ? BrainState.Typing : BrainState.Idle);
+    }
+
+    void ClearFeedback()
+    {
+        feedbackVersion++;
+        feedback = null;
+        ToastText.Text = "";
+    }
+
+    async void ShowFeedback(BrainState state, string? toast = null)
+    {
+        int version = ++feedbackVersion;
+        feedback = state;
+        typing = false;
+        ToastText.Text = toast ?? "";
+        RefreshBrain();
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        if (version != feedbackVersion) return;
+        ClearFeedback();
+        RefreshBrain();
+    }
+
+    void AddTranscript(string message, bool isUser = false)
+    {
+        if (transcript.Count == HistoryLimit) transcript.RemoveAt(0);
+        var entry = new TranscriptEntry(message, isUser);
+        transcript.Add(entry);
+        TranscriptList.ScrollIntoView(entry);
+    }
+
+    void AddActivity(string message)
+    {
+        if (activity.Count == HistoryLimit) activity.RemoveAt(0);
+        string entry = $"{DateTime.Now:HH:mm:ss}  {message}";
+        activity.Add(entry);
+        ActivityList.ScrollIntoView(entry);
+    }
+
+    void SetCommandWorking(bool value)
+    {
+        commandWorking = value;
+        if (value) ClearFeedback();
+        UpdateBusyControls();
+    }
+
+    void UpdateBusyControls()
+    {
+        ScanBtn.IsEnabled = rootId != null && !IsBusy;
+        ChooseBtn.IsEnabled = !IsBusy;
+        AnalyzeBtn.IsEnabled = !IsBusy;
+        CommandRunBtn.IsEnabled = !IsBusy;
+        UpdateMoveButtons();
+        RefreshBrain();
+    }
+
+    void RefreshStats()
+    {
+        IndexedFilesText.Text = "—";
+        SkippedItemsText.Text = "—";
+        LastScanText.Text = "—";
+        DiskUsageText.Text = "—";
+        DiskUsageRing.Data = null;
+        if (rootId is not { } id || rootPath is not { } path) return;
+
+        try
+        {
+            IndexedFilesText.Text = Db.CountIndexedFiles(id).ToString("N0");
+            var info = Db.GetScanInfo(id);
+            if (info.LastScanLocal is { } lastScan)
+            {
+                SkippedItemsText.Text = info.Skipped.ToString("N0");
+                LastScanText.Text = $"{lastScan:g}" + (info.Completed ? "" : " (cancelled)");
+            }
+        }
+        catch (SqliteException)
+        {
+            AddActivity("Scan statistics unavailable.");
+        }
+
+        string? volume = Path.GetPathRoot(path);
+        if (volume is not { Length: 3 } || volume[1] != ':') return;
+        try
+        {
+            var drive = new DriveInfo(volume);
+            if (drive.DriveType is DriveType.Network or DriveType.NoRootDirectory || !drive.IsReady) return;
+            long total = drive.TotalSize;
+            if (total <= 0) return;
+            double used = Math.Clamp((double)(total - drive.TotalFreeSpace) / total, 0, 1);
+            DiskUsageText.Text = $"{volume[..2]}  {used:P0}";
+            DiskUsageRing.Data = MakeDiskArc(used);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Drive usage may be unavailable when a removable drive is disconnected.
+        }
+    }
+
+    static Geometry? MakeDiskArc(double fraction)
+    {
+        if (fraction <= 0) return null;
+        if (fraction >= 1) return new EllipseGeometry(new Point(18, 18), 15, 15);
+
+        double angle = fraction * 2 * Math.PI;
+        var endpoint = new Point(18 + 15 * Math.Sin(angle), 18 - 15 * Math.Cos(angle));
+        var arc = new ArcSegment(endpoint, new Size(15, 15), 0, fraction > 0.5, SweepDirection.Clockwise, true);
+        return new PathGeometry(new[] { new PathFigure(new Point(18, 3), new[] { arc }, false) });
+    }
+
+    void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.K or Key.Z)
+        {
+            e.Handled = true;
+            if (e.Key == Key.Z) FillCommand("undo");
+            else CommandBox.Focus();
+        }
+        else if (e.Key == Key.Escape && (pendingPlan != null || CommandBox.Text.Length > 0))
+        {
+            e.Handled = true;
+            CommandBox.Clear();
+            historyPosition = commandHistory.Count;
+            if (pendingPlan != null) CancelPlan();
+            typing = false;
+            RefreshBrain();
+        }
+    }
+
+    void CommandSuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string text }) FillCommand(text);
+    }
+
+    void FillCommand(string text)
+    {
+        historyPosition = commandHistory.Count;
+        CommandBox.Text = text;
+        CommandBox.Focus();
+        CommandBox.CaretIndex = CommandBox.Text.Length;
+    }
+
+    void CommandBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (BrainCoreView == null || ToastText == null || !CommandBox.IsKeyboardFocusWithin) return;
+        ClearFeedback();
+        typing = true;
+        RefreshBrain();
+    }
+
+    void CommandBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        typing = true;
+        RefreshBrain();
+    }
+
+    void CommandBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        typing = false;
+        RefreshBrain();
+    }
+
+    void RememberCommand(string text)
+    {
+        if (commandHistory.Count == HistoryLimit) commandHistory.RemoveAt(0);
+        commandHistory.Add(text);
+        historyPosition = commandHistory.Count;
+    }
+
+    void RecallCommand(int direction)
+    {
+        if (commandHistory.Count == 0) return;
+        if (direction < 0 && historyPosition == commandHistory.Count) historyDraft = CommandBox.Text;
+        historyPosition = Math.Clamp(historyPosition + direction, 0, commandHistory.Count);
+        CommandBox.Text = historyPosition == commandHistory.Count ? historyDraft : commandHistory[historyPosition];
+        CommandBox.CaretIndex = CommandBox.Text.Length;
+    }
+}

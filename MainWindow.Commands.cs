@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Data.Sqlite;
+using PCAssistant.Controls;
 
 namespace PCAssistant;
 
@@ -12,68 +14,47 @@ public partial class MainWindow
 
     async void CommandRun_Click(object sender, RoutedEventArgs e) => await SubmitCommand();
 
-    async void CommandBox_KeyDown(object sender, KeyEventArgs e)
+    async void CommandBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        await SubmitCommand();
+        switch (e.Key)
+        {
+            case Key.Enter:
+                e.Handled = true;
+                await SubmitCommand();
+                break;
+            case Key.Up:
+            case Key.Down:
+                e.Handled = true;
+                RecallCommand(e.Key == Key.Up ? -1 : 1);
+                break;
+        }
     }
 
     async Task SubmitCommand()
     {
-        var command = StorageCommand.Parse(CommandBox.Text);
+        string text = CommandBox.Text.Trim();
+        if (text.Length == 0 || IsBusy) return;
+        RememberCommand(text);
+        AddTranscript(text, isUser: true);
         CommandBox.Clear();
+        var command = StorageCommand.Parse(text);
         switch (command.Kind)
         {
-            case StorageCommandKind.Confirm: ConfirmPlan(ConfirmPlanBtn.Tag as string); return;
+            case StorageCommandKind.Confirm: await ConfirmPlan(ConfirmPlanBtn.Tag as string); return;
             case StorageCommandKind.Cancel: CancelPlan(); return;
         }
 
         ClearPlan();
-        if (command.Kind is StorageCommandKind.Unknown or StorageCommandKind.Help)
-        {
-            CommandStatus.Text = command.Kind == StorageCommandKind.Help ? CommandHelp : $"Command not recognized. {CommandHelp}";
-            return;
-        }
-        if (cts != null || analyzing)
-        {
-            CommandStatus.Text = "Wait for the current scan or size calculation to finish.";
-            return;
-        }
-        if (rootId is not { } id || rootPath is not { } root)
-        {
-            CommandStatus.Text = "Choose a folder first.";
-            return;
-        }
-
+        int context = previewContext;
+        SetCommandWorking(true);
+        bool completed = false;
         try
         {
-            switch (command.Kind)
-            {
-                case StorageCommandKind.BiggestVideos:
-                    SearchBox.Clear();
-                    FilterBox.SelectedIndex = 4;
-                    RunSearch(resetSort: true);
-                    CommandStatus.Text = Results.Items.Count == 0
-                        ? "No videos found in the index."
-                        : "Showing videos by largest logical size first.";
-                    break;
-                case StorageCommandKind.Find:
-                    SearchBox.Text = command.Argument;
-                    FilterBox.SelectedIndex = 0;
-                    RunSearch(resetSort: true);
-                    CommandStatus.Text = $"Showing name matches for {command.Argument}.";
-                    break;
-                case StorageCommandKind.FolderSize:
-                    await ShowFolderSize(id, root, command.Argument);
-                    break;
-                case StorageCommandKind.Move:
-                    StageCommandMove(id, root, command);
-                    break;
-                case StorageCommandKind.Undo:
-                    StageUndo(id, root);
-                    break;
-            }
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            if (command.Kind == StorageCommandKind.Move && context != previewContext)
+                CommandStatus.Text = "The results changed. Submit the move command again.";
+            else
+                completed = await RunCommand(command);
         }
         catch (IOException ex)
         {
@@ -83,36 +64,89 @@ public partial class MainWindow
         {
             CommandStatus.Text = "Klint could not read the index. Try the command again.";
         }
-    }
-
-    async Task ShowFolderSize(long id, string root, string argument)
-    {
-        string path = ResolveRootPath(root, argument);
-        SetAnalyzing(true);
-        CommandStatus.Text = "Calculating folder size from the index...";
-        try
-        {
-            var tree = await Task.Run(() => StorageTree.Build(id, root));
-            var folder = FindIndexedFolder(tree.Root, path, argument);
-            if (folder == null || (folder.Files == 0 && tree.Info.LastScanLocal == null))
-            {
-                CommandStatus.Text = $"No indexed files found for {argument}. Scan the chosen folder to refresh the index.";
-                return;
-            }
-
-            string status = $"{folder.FullPath}\n{folder.SizeText} logical · {folder.OnDiskText} on disk · {folder.FilesText} (indexed)";
-            if (tree.Info.Skipped > 0) status += $" · {tree.Info.Skipped:N0} items skipped across the scan";
-            if (tree.Info.LastScanLocal != null && !tree.Info.Completed) status += " · last scan was cancelled";
-            CommandStatus.Text = status;
-        }
         finally
         {
-            SetAnalyzing(false);
+            SetCommandWorking(false);
+        }
+
+        AddTranscript(CommandStatus.Text);
+        if (pendingPlan == null) ShowFeedback(completed ? BrainState.Success : BrainState.Error);
+    }
+
+    async Task<bool> RunCommand(StorageCommand command)
+    {
+        if (command.Kind == StorageCommandKind.Help)
+        {
+            CommandStatus.Text = CommandHelp;
+            return true;
+        }
+        if (command.Kind == StorageCommandKind.Unknown)
+        {
+            CommandStatus.Text = $"Command not recognized. {CommandHelp}";
+            return false;
+        }
+        if (rootId is not { } id || rootPath is not { } root)
+        {
+            CommandStatus.Text = "Choose a folder first.";
+            return false;
+        }
+
+        switch (command.Kind)
+        {
+            case StorageCommandKind.BiggestVideos:
+                MainTabs.SelectedItem = FindTab;
+                SearchBox.Clear();
+                FilterBox.SelectedIndex = 4;
+                RunSearch(resetSort: true);
+                CommandStatus.Text = Results.Items.Count == 0
+                    ? "No videos found in the index."
+                    : $"Showing {Results.Items.Count:N0} videos by largest logical size first.";
+                return true;
+            case StorageCommandKind.Find:
+                MainTabs.SelectedItem = FindTab;
+                SearchBox.Text = command.Argument;
+                FilterBox.SelectedIndex = 0;
+                RunSearch(resetSort: true);
+                CommandStatus.Text = $"Found {Results.Items.Count:N0} name matches for {command.Argument}.";
+                return true;
+            case StorageCommandKind.FolderSize:
+                return await ShowFolderSize(id, root, command.Argument);
+            case StorageCommandKind.Move:
+                return StageCommandMove(id, root, command);
+            case StorageCommandKind.Undo:
+                return StageUndo(id, root);
+            default:
+                throw new InvalidOperationException($"Unexpected command: {command.Kind}");
         }
     }
 
-    void StageCommandMove(long id, string root, StorageCommand command)
+    async Task<bool> ShowFolderSize(long id, string root, string argument)
     {
+        string path = ResolveRootPath(root, argument);
+        CommandStatus.Text = "Calculating folder size from the index...";
+        var tree = await Task.Run(() => StorageTree.Build(id, root));
+        var folder = FindIndexedFolder(tree.Root, path, argument);
+        if (folder == null || (folder.Files == 0 && tree.Info.LastScanLocal == null))
+        {
+            CommandStatus.Text = $"No indexed files found for {argument}. Scan the chosen folder to refresh the index.";
+            return false;
+        }
+
+        string status = $"{folder.FullPath}\n{folder.SizeText} logical · {folder.OnDiskText} on disk · {folder.FilesText} (indexed)";
+        if (tree.Info.Skipped > 0) status += $" · {tree.Info.Skipped:N0} items skipped across the scan";
+        if (tree.Info.LastScanLocal != null && !tree.Info.Completed) status += " · last scan was cancelled";
+        CommandStatus.Text = status;
+        return true;
+    }
+
+    bool StageCommandMove(long id, string root, StorageCommand command)
+    {
+        if (MainTabs.SelectedItem != FindTab)
+        {
+            CommandStatus.Text = "Open Find to view the results before submitting a move command.";
+            return false;
+        }
+
         var selected = Results.SelectedItem as FileRow;
         if (selected != null && !Results.Items.Contains(selected)) selected = null;
         FileRow? row = command.Position is { } position
@@ -123,12 +157,12 @@ public partial class MainWindow
             CommandStatus.Text = command.Position == null
                 ? "Select a result to move, or specify its position in the displayed list."
                 : "There is no result at that position.";
-            return;
+            return false;
         }
 
         string destination = ResolveRootPath(root, command.Argument);
         if (command.Position != null) Results.SelectedItem = row;
-        StagePlan(() => MoveJournal.PreviewMove(id, root, row, destination),
+        return StagePlan(() => MoveJournal.PreviewMove(id, root, row, destination),
             command.Position is { } n
                 ? $"Move {row.Name}, result {n} in the displayed list."
                 : $"Move {row.Name}, the selected or only result.");
