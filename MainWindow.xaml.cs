@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     string? rootPath;
     CancellationTokenSource? cts;
     bool analyzing;
+    MovePlan? pendingPlan;
 
     public MainWindow()
     {
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
         var dlg = new OpenFolderDialog();
         if (dlg.ShowDialog(this) != true) return;
 
+        ClearPlan();
         rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dlg.FolderName));
         rootId = Db.GetOrCreateRoot(rootPath);
         FolderText.Text = rootPath;
@@ -49,6 +51,7 @@ public partial class MainWindow : Window
     {
         if (rootId == null || rootPath == null || cts != null || analyzing) return;
 
+        ClearPlan();
         long id = rootId.Value;
         string path = rootPath;
         cts = new CancellationTokenSource();
@@ -97,13 +100,19 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter) RunSearch();
     }
 
-    void RunSearch(bool keepStatus = false)
+    void RunSearch(bool keepStatus = false, bool resetSort = false)
     {
+        ClearPlan();
         if (rootId == null || rootPath == null) return;
 
         var exts = Filters[Math.Max(0, FilterBox.SelectedIndex)];
         var rows = Db.Search(rootId.Value, rootPath, SearchBox.Text.Trim(), exts);
         Results.ItemsSource = rows;
+        if (resetSort)
+        {
+            Results.Items.SortDescriptions.Clear();
+            foreach (var column in Results.Columns) column.SortDirection = null;
+        }
 
         if (!keepStatus)
         {
@@ -118,7 +127,20 @@ public partial class MainWindow : Window
             Process.Start("explorer.exe", $"/select,\"{row.FullPath}\"");
     }
 
-    void Results_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateMoveButtons();
+    void Results_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ClearPlan();
+        UpdateMoveButtons();
+    }
+
+    void Results_Sorting(object sender, DataGridSortingEventArgs e) => ClearPlan();
+    void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ClearPlan();
+    void FilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => ClearPlan();
+
+    void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, MainTabs)) ClearPlan();
+    }
 
     void UpdateMoveButtons()
     {
@@ -132,88 +154,108 @@ public partial class MainWindow : Window
         if (rootId is not { } id || rootPath is not { } path || cts != null || analyzing ||
             Results.SelectedItem is not FileRow row) return;
 
+        ClearPlan();
         var dialog = new OpenFolderDialog { Title = "Choose a destination inside the active folder", InitialDirectory = path };
         if (dialog.ShowDialog(this) == true)
-            PreviewAndExecute(() => MoveJournal.PreviewMove(id, path, row, dialog.FolderName));
+            StagePlan(() => MoveJournal.PreviewMove(id, path, row, dialog.FolderName), $"Move the selected file {row.Name}.");
     }
 
     void Undo_Click(object sender, RoutedEventArgs e)
     {
         if (rootId is not { } id || rootPath is not { } path || cts != null || analyzing) return;
-        PreviewAndExecute(() => MoveJournal.PreviewUndo(id, path), refreshAfterPreview: true);
+        StageUndo(id, path);
     }
 
-    void PreviewAndExecute(Func<MovePlan> preview, bool refreshAfterPreview = false)
+    void StageUndo(long id, string path) =>
+        StagePlan(() => MoveJournal.PreviewUndo(id, path), "Reverse the last completed move for this folder.", refreshAfterPreview: true);
+
+    void StagePlan(Func<MovePlan> preview, string reason, bool refreshAfterPreview = false)
     {
-        bool attempted = false;
+        ClearPlan();
+        MovePlan? plan = null;
         try
         {
-            var plan = preview();
-            if (!ConfirmMove(plan)) return;
-            attempted = true;
-            StatusText.Text = MoveJournal.Execute(plan);
+            plan = preview();
         }
         catch (IOException ex)
         {
-            StatusText.Text = ex.Message;
+            CommandStatus.Text = ex.Message;
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            StatusText.Text = "Klint could not update the move journal. Check the recovery notice before retrying.";
+            CommandStatus.Text = "Klint could not read the move journal. Check the recovery notice before retrying.";
         }
         finally
         {
-            if (attempted || refreshAfterPreview)
-            {
-                InvalidateStorage();
-                RefreshRecovery();
-                RunSearch(keepStatus: true);
-            }
+            if (refreshAfterPreview) RefreshAfterAction();
+        }
+
+        if (plan == null) return;
+        pendingPlan = plan;
+        PlanTitle.Text = plan.UndoOf == null ? "Review move" : "Review undo";
+        PlanPaths.Text = $"From\n{plan.Source}\n\nTo\n{plan.Destination}";
+        string recovery = plan.UndoOf == null
+            ? "Use Undo last move to restore the file when its original path is free."
+            : "This restores the original location. You can move the file again.";
+        PlanDetails.Text = $"{reason} {recovery}";
+        CommandStatus.Text = "Review the paths, then confirm or cancel.";
+        ConfirmPlanBtn.Tag = plan.Id;
+        PlanCard.Visibility = Visibility.Visible;
+    }
+
+    void ClearPlan(string message = "The preview expired. Start the move or undo again.")
+    {
+        if (pendingPlan == null) return;
+        pendingPlan = null;
+        ConfirmPlanBtn.Tag = null;
+        PlanCard.Visibility = Visibility.Collapsed;
+        CommandStatus.Text = message;
+    }
+
+    void ConfirmPlan_Click(object sender, RoutedEventArgs e) => ConfirmPlan(ConfirmPlanBtn.Tag as string);
+    void CancelPlan_Click(object sender, RoutedEventArgs e) => CancelPlan();
+
+    void CancelPlan()
+    {
+        if (pendingPlan == null)
+            CommandStatus.Text = "There is no preview to cancel.";
+        else
+            ClearPlan("Preview cancelled.");
+    }
+
+    void ConfirmPlan(string? displayedId)
+    {
+        var plan = pendingPlan;
+        ClearPlan();
+        if (plan == null || plan.Id != displayedId || plan.RootId != rootId || plan.Root != rootPath || cts != null || analyzing)
+        {
+            CommandStatus.Text = "There is no active preview to confirm.";
+            return;
+        }
+
+        try
+        {
+            CommandStatus.Text = MoveJournal.Execute(plan);
+        }
+        catch (IOException ex)
+        {
+            CommandStatus.Text = ex.Message;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            CommandStatus.Text = "Klint could not update the move journal. Check the recovery notice before retrying.";
+        }
+        finally
+        {
+            RefreshAfterAction();
         }
     }
 
-    bool ConfirmMove(MovePlan plan)
+    void RefreshAfterAction()
     {
-        var paths = new TextBox
-        {
-            Text = $"From{Environment.NewLine}{plan.Source}{Environment.NewLine}{Environment.NewLine}To{Environment.NewLine}{plan.Destination}",
-            IsReadOnly = true,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            MaxHeight = 210,
-            Padding = new Thickness(8)
-        };
-        var recovery = new TextBlock
-        {
-            Text = plan.UndoOf == null
-                ? "Use Undo last move to restore the file when its original path is free."
-                : "This restores the file to its original location. Move selected can move it again.",
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 12, 0, 12)
-        };
-        var confirm = new Button { Content = "Confirm", Padding = new Thickness(12, 4, 12, 4) };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, Padding = confirm.Padding, Margin = new Thickness(8, 0, 0, 0) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(confirm);
-        buttons.Children.Add(cancel);
-        var content = new StackPanel { Margin = new Thickness(16) };
-        content.Children.Add(paths);
-        content.Children.Add(recovery);
-        content.Children.Add(buttons);
-        var dialog = new Window
-        {
-            Title = plan.UndoOf == null ? "Confirm move" : "Confirm undo",
-            Owner = this,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 540,
-            SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false,
-            Content = content
-        };
-        confirm.Click += (_, _) => dialog.DialogResult = true;
-        dialog.Loaded += (_, _) => cancel.Focus();
-        return dialog.ShowDialog() == true;
+        InvalidateStorage();
+        RefreshRecovery();
+        RunSearch(keepStatus: true);
     }
 
     void RefreshRecovery()
@@ -253,11 +295,8 @@ public partial class MainWindow : Window
 
         long id = rootId.Value;
         string path = rootPath;
-        analyzing = true;
-        ScanBtn.IsEnabled = false;
-        ChooseBtn.IsEnabled = false;
-        AnalyzeBtn.IsEnabled = false;
-        UpdateMoveButtons();
+        ClearPlan();
+        SetAnalyzing(true);
         StorageStatus.Text = "Calculating...";
 
         try
@@ -292,12 +331,17 @@ public partial class MainWindow : Window
         }
         finally
         {
-            analyzing = false;
-            ScanBtn.IsEnabled = true;
-            ChooseBtn.IsEnabled = true;
-            AnalyzeBtn.IsEnabled = true;
-            UpdateMoveButtons();
+            SetAnalyzing(false);
         }
+    }
+
+    void SetAnalyzing(bool value)
+    {
+        analyzing = value;
+        ScanBtn.IsEnabled = !value;
+        ChooseBtn.IsEnabled = !value;
+        AnalyzeBtn.IsEnabled = !value;
+        UpdateMoveButtons();
     }
 
     void OpenFolder_Click(object sender, RoutedEventArgs e)

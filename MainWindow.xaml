@@ -15,10 +15,11 @@
             <TextBlock x:Name="FolderText" Text="No folder selected" VerticalAlignment="Center" Margin="12,0,0,0"/>
         </StackPanel>
 
-        <TabControl Grid.Row="1">
+        <TabControl x:Name="MainTabs" Grid.Row="1" SelectionChanged="Tabs_SelectionChanged">
             <TabItem Header="Find">
                 <Grid Margin="0,10,0,0">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
@@ -33,8 +34,10 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="SearchBox" Grid.Column="0" Padding="4" KeyDown="SearchBox_KeyDown"/>
-                        <ComboBox x:Name="FilterBox" Grid.Column="1" Width="130" Margin="8,0,0,0" SelectedIndex="0">
+                        <TextBox x:Name="SearchBox" Grid.Column="0" Padding="4" KeyDown="SearchBox_KeyDown"
+                                 TextChanged="SearchBox_TextChanged"/>
+                        <ComboBox x:Name="FilterBox" Grid.Column="1" Width="130" Margin="8,0,0,0" SelectedIndex="0"
+                                  SelectionChanged="FilterBox_SelectionChanged">
                             <ComboBoxItem Content="All types"/>
                             <ComboBoxItem Content="Spreadsheets"/>
                             <ComboBoxItem Content="Documents"/>
@@ -47,9 +50,40 @@
                         <Button x:Name="UndoBtn" Grid.Column="5" Content="Undo last move" Padding="12,4" Margin="8,0,0,0" IsEnabled="False" Click="Undo_Click"/>
                     </Grid>
 
-                    <DataGrid x:Name="Results" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                    <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Label Content="_Command" Target="{Binding ElementName=CommandBox}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="CommandBox" Grid.Column="1" Padding="4" MaxLength="32767"
+                                     AutomationProperties.HelpText="Type help for available commands."
+                                     KeyDown="CommandBox_KeyDown"/>
+                            <Button x:Name="CommandRunBtn" Grid.Column="2" Content="Run" Padding="12,4"
+                                    Margin="8,0,0,0" Click="CommandRun_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="CommandStatus" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Try biggest videos or type help." AutomationProperties.LiveSetting="Polite"/>
+                        <Border x:Name="PlanCard" Visibility="Collapsed" Margin="0,8,0,0" Padding="8"
+                                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock x:Name="PlanTitle" FontWeight="Bold"/>
+                                <TextBox x:Name="PlanPaths" Margin="0,4" IsReadOnly="True" TextWrapping="Wrap"
+                                         MaxHeight="90" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Source and destination"/>
+                                <TextBlock x:Name="PlanDetails" TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                                    <Button x:Name="ConfirmPlanBtn" Content="Confirm" Padding="12,4" Click="ConfirmPlan_Click"/>
+                                    <Button x:Name="CancelPlanBtn" Content="Cancel" Padding="12,4" Margin="8,0,0,0" Click="CancelPlan_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <DataGrid x:Name="Results" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                               SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                              SelectionChanged="Results_SelectionChanged">
+                              SelectionChanged="Results_SelectionChanged" Sorting="Results_Sorting">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                             <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="2*"/>
@@ -60,7 +94,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                    <StackPanel Grid.Row="3" Margin="0,8,0,0">
                         <TextBlock x:Name="StatusText" Text="Choose a folder to begin." TextWrapping="Wrap"/>
                         <Expander x:Name="RecoveryNotice" Margin="0,4,0,0" Visibility="Collapsed">
                             <TextBox x:Name="RecoveryPaths" IsReadOnly="True" TextWrapping="Wrap"
