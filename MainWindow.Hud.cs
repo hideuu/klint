@@ -257,6 +257,7 @@ public partial class MainWindow
         recentItems.Remove(text);
         recentItems.Insert(0, text);
         while (recentItems.Count > 5) recentItems.RemoveAt(recentItems.Count - 1);
+        RecentEmptyText.Visibility = Visibility.Collapsed;
     }
 
     void Nav_Click(object sender, RoutedEventArgs e)
@@ -267,6 +268,10 @@ public partial class MainWindow
             case "Find":
                 MainTabs.SelectedItem = FindTab;
                 CenterTitleText.Text = "Find";
+                break;
+            case "Storage":
+                MainTabs.SelectedItem = StorageTab;
+                CenterTitleText.Text = "Storage";
                 break;
             case "Organize":
                 MainTabs.SelectedItem = OrganizeTab;
@@ -288,17 +293,10 @@ public partial class MainWindow
         }
     }
 
-    void OpenStorageTab_Click(object sender, RoutedEventArgs e)
-    {
-        NavStorage.IsChecked = true;
-        MainTabs.SelectedItem = StorageTab;
-        CenterTitleText.Text = "Storage";
-    }
-
     void RecentItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string text }) return;
-        NavStorage.IsChecked = true;
+        NavChat.IsChecked = true;
         MainTabs.SelectedItem = ChatTab;
         FillCommand(text);
     }

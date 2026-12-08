@@ -42,7 +42,7 @@ public partial class MainWindow
             CenterTitleText.Text = text.Length > 48 ? text[..48] + "…" : text;
         if (MainTabs.SelectedItem != ChatTab)
         {
-            NavStorage.IsChecked = true;
+            NavChat.IsChecked = true;
             MainTabs.SelectedItem = ChatTab;
         }
         CommandBox.Clear();
