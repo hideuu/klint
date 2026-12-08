@@ -1,0 +1,165 @@
+﻿using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using Microsoft.Win32;
+
+namespace PCAssistant;
+
+public partial class MainWindow : Window
+{
+    long? rootId;
+    string? rootPath;
+    CancellationTokenSource? cts;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Db.Init();
+    }
+
+    static readonly string[]?[] Filters =
+    {
+        null,
+        new[] { ".xlsx", ".xls", ".csv", ".ods" },
+        new[] { ".pdf", ".doc", ".docx", ".txt", ".rtf", ".pptx" },
+        new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp" },
+        new[] { ".mp4", ".mkv", ".mov", ".avi", ".webm" },
+    };
+
+    void Choose_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog();
+        if (dlg.ShowDialog() != true) return;
+
+        rootPath = dlg.FolderName;
+        rootId = Db.GetOrCreateRoot(rootPath);
+        FolderText.Text = rootPath;
+        ScanBtn.IsEnabled = true;
+        SizeTree.ItemsSource = null;
+        StorageStatus.Text = "Click Analyze sizes to build the folder tree.";
+        RunSearch();
+    }
+
+    async void Scan_Click(object sender, RoutedEventArgs e)
+    {
+        if (rootId == null || rootPath == null) return;
+
+        long id = rootId.Value;
+        string path = rootPath;
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+
+        ScanBtn.IsEnabled = false;
+        ChooseBtn.IsEnabled = false;
+        CancelBtn.IsEnabled = true;
+        StatusText.Text = "Scanning...";
+
+        var progress = new Progress<int>(n => StatusText.Text = $"Scanning... {n:N0} files");
+        try
+        {
+            var result = await Task.Run(() => Scanner.Scan(id, path, progress, token));
+            StatusText.Text = result.Completed
+                ? $"Scan done: {result.Files:N0} files, {result.Skipped:N0} skipped."
+                : $"Scan cancelled after {result.Files:N0} files. Old rows kept.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Scan failed: " + ex.Message;
+        }
+        finally
+        {
+            ScanBtn.IsEnabled = true;
+            ChooseBtn.IsEnabled = true;
+            CancelBtn.IsEnabled = false;
+            RunSearch(keepStatus: true);
+        }
+    }
+
+    void Cancel_Click(object sender, RoutedEventArgs e) => cts?.Cancel();
+
+    void Search_Click(object sender, RoutedEventArgs e) => RunSearch();
+
+    void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) RunSearch();
+    }
+
+    void RunSearch(bool keepStatus = false)
+    {
+        if (rootId == null || rootPath == null) return;
+
+        var exts = Filters[Math.Max(0, FilterBox.SelectedIndex)];
+        var rows = Db.Search(rootId.Value, rootPath, SearchBox.Text.Trim(), exts);
+        Results.ItemsSource = rows;
+
+        if (!keepStatus)
+        {
+            string filter = exts == null ? "all types" : ((System.Windows.Controls.ComboBoxItem)FilterBox.SelectedItem).Content.ToString()!;
+            StatusText.Text = $"{rows.Count:N0} result(s) | filter: {filter} | sorted by size";
+        }
+    }
+
+    void OpenLocation_Click(object sender, RoutedEventArgs e)
+    {
+        if (Results.SelectedItem is FileRow row && File.Exists(row.FullPath))
+            Process.Start("explorer.exe", $"/select,\"{row.FullPath}\"");
+    }
+
+    // ---------- Storage tab ----------
+
+    async void Analyze_Click(object sender, RoutedEventArgs e)
+    {
+        if (rootId == null || rootPath == null)
+        {
+            StorageStatus.Text = "Choose a folder and scan it first.";
+            return;
+        }
+
+        long id = rootId.Value;
+        string path = rootPath;
+        AnalyzeBtn.IsEnabled = false;
+        StorageStatus.Text = "Calculating...";
+
+        try
+        {
+            var result = await Task.Run(() => StorageTree.Build(id, path));
+            SizeTree.ItemsSource = new[] { result.Root };
+
+            var parts = new List<string>
+            {
+                $"{result.Files:N0} files in {result.Folders:N0} folders",
+                $"total {result.Root.SizeText} ({result.Root.OnDiskText} on disk)"
+            };
+            if (result.HardLinkBytes > 0)
+                parts.Add($"{FileRow.FormatSize(result.HardLinkBytes)} of hard links counted once");
+
+            string status = string.Join(" | ", parts);
+            if (result.Info.LastScanLocal == null)
+                status += "\nRescan once to record skipped items and hard links.";
+            else
+            {
+                status += $"\nLast scan {result.Info.LastScanLocal:yyyy-MM-dd HH:mm}.";
+                if (result.Info.Skipped > 0)
+                    status += $" {result.Info.Skipped:N0} items were skipped (no access, shortcuts, cloud-only) and are NOT in these totals.";
+                if (!result.Info.Completed)
+                    status += " That scan was cancelled, so totals may be incomplete.";
+            }
+            StorageStatus.Text = status;
+        }
+        catch (Exception ex)
+        {
+            StorageStatus.Text = "Analyze failed: " + ex.Message;
+        }
+        finally
+        {
+            AnalyzeBtn.IsEnabled = true;
+        }
+    }
+
+    void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (SizeTree.SelectedItem is FolderNode node && Directory.Exists(node.FullPath))
+            Process.Start("explorer.exe", $"\"{node.FullPath}\"");
+    }
+}
