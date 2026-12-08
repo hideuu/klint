@@ -38,7 +38,7 @@ public partial class MainWindow
         if (text.Length == 0 || IsBusy) return;
         RememberCommand(text);
         AddTranscript(text, isUser: true);
-        if (CenterTitleText.Text == "PC Assistant")
+        if (CenterTitleText.Text == "klint")
             CenterTitleText.Text = text.Length > 48 ? text[..48] + "…" : text;
         if (MainTabs.SelectedItem != ChatTab)
         {

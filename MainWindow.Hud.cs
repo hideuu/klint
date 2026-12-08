@@ -282,20 +282,10 @@ public partial class MainWindow
                 break;
             default:
                 MainTabs.SelectedItem = ChatTab;
-                CenterTitleText.Text = transcript.Count > 0 ? transcript[^1].Message.Split('\n')[0] : "PC Assistant";
-                if (CenterTitleText.Text.Length > 48) CenterTitleText.Text = "PC Assistant";
+                CenterTitleText.Text = transcript.Count > 0 ? transcript[^1].Message.Split('\n')[0] : "klint";
+                if (CenterTitleText.Text.Length > 48) CenterTitleText.Text = "klint";
                 break;
         }
-    }
-
-    void NewChat_Click(object sender, RoutedEventArgs e)
-    {
-        transcript.Clear();
-        ClearPlan();
-        NavStorage.IsChecked = true;
-        MainTabs.SelectedItem = ChatTab;
-        CenterTitleText.Text = "PC Assistant";
-        CommandBox.Focus();
     }
 
     void OpenStorageTab_Click(object sender, RoutedEventArgs e)
