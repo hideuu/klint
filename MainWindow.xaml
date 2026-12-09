@@ -154,7 +154,7 @@
                 </TabControl.Resources>
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
-                        <Grid>
+                        <Grid ClipToBounds="True">
                             <TabPanel IsItemsHost="True" Visibility="Collapsed"/>
                             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
                         </Grid>
@@ -170,6 +170,9 @@
                         <TextBlock x:Name="ToastText" Grid.Row="0" Margin="0,10,0,0"
                                    Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.RenderTransform>
+                                <TranslateTransform x:Name="ToastOffset"/>
+                            </TextBlock.RenderTransform>
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -598,8 +601,11 @@
 
         <!-- RIGHT HUD PANEL -->
         <Border x:Name="OverviewPanel" Grid.Column="2" Width="336" Background="{DynamicResource SidebarBrush}"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" ClipToBounds="True">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.RenderTransform>
+                    <TranslateTransform x:Name="OverviewOffset"/>
+                </ScrollViewer.RenderTransform>
                 <StackPanel Margin="20,18,20,20">
                     <!-- BrainCore -->
                     <controls:BrainCore x:Name="BrainCoreView" Margin="0,4,0,18"

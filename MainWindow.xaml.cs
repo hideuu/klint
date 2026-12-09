@@ -45,11 +45,13 @@ public partial class MainWindow : Window
     {
         overviewOverride = OverviewPanel.Visibility != Visibility.Visible;
         UpdateOverview(ActualWidth);
+        if (overviewOverride == true) AnimateOverviewEntrance();
     }
 
     void UpdateOverview(double width)
     {
         bool showOverview = overviewOverride ?? (width >= OverviewBreakpoint);
+        if (!showOverview && OverviewPanel.Visibility == Visibility.Visible) StopOverviewEntrance();
         OverviewPanel.Visibility = showOverview ? Visibility.Visible : Visibility.Collapsed;
         OverviewButton.Content = showOverview ? "Hide overview" : "Show overview";
     }
@@ -215,7 +217,10 @@ public partial class MainWindow : Window
 
     void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ReferenceEquals(e.Source, MainTabs)) ClearPlan();
+        if (!ReferenceEquals(e.OriginalSource, MainTabs)) return;
+
+        ClearPlan();
+        if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AnimateWorkspaceEntrance();
     }
 
     void UpdateMoveButtons()

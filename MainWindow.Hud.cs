@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,6 +24,7 @@ public partial class MainWindow
     readonly ObservableCollection<string> activity = new();
     readonly ObservableCollection<string> recentItems = new();
     readonly List<string> commandHistory = new();
+    readonly TranslateTransform workspaceOffset = new();
     int historyPosition;
     string historyDraft = "";
     int feedbackVersion;
@@ -38,11 +40,24 @@ public partial class MainWindow
         TranscriptList.ItemsSource = transcript;
         ActivityList.ItemsSource = activity;
         RecentList.ItemsSource = recentItems;
-        Deactivated += (_, _) => StopPlanEntrance();
-        ReduceMotionToggle.Checked += (_, _) => StopPlanEntrance();
+        Deactivated += (_, _) => StopHudMotion();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) StopHudMotion();
+        };
+        ReduceMotionToggle.Checked += (_, _) => StopHudMotion();
+        ToastText.IsVisibleChanged += (_, _) =>
+        {
+            if (!ToastText.IsVisible) StopToastEntrance();
+        };
+        SystemParameters.StaticPropertyChanged += HudSystemParametersChanged;
         SourceInitialized += (_, _) => ThemeManager.ApplyTitleBar(this);
         ThemeManager.ThemeChanged += RefreshThemeLabel;
-        Closed += (_, _) => ThemeManager.ThemeChanged -= RefreshThemeLabel;
+        Closed += (_, _) =>
+        {
+            SystemParameters.StaticPropertyChanged -= HudSystemParametersChanged;
+            ThemeManager.ThemeChanged -= RefreshThemeLabel;
+        };
         RefreshThemeLabel();
         RefreshStats();
         RefreshBrain();
@@ -64,13 +79,43 @@ public partial class MainWindow
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{row.FullPath}\"");
     }
 
+    bool CanAnimateHud => IsActive && WindowState != WindowState.Minimized &&
+        ReduceMotionToggle.IsChecked != true && SystemParameters.ClientAreaAnimation;
+
+    void HudSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!CanAnimateHud) StopHudMotion();
+            });
+    }
+
+    void AnimateWorkspaceEntrance()
+    {
+        if (!CanAnimateHud || !MainTabs.IsLoaded ||
+            MainTabs.Template.FindName("PART_SelectedContentHost", MainTabs) is not ContentPresenter content) return;
+
+        content.RenderTransform = workspaceOffset;
+        AnimateOffset(workspaceOffset, TranslateTransform.YProperty, 7, 180);
+    }
+
+    void AnimateOverviewEntrance()
+    {
+        if (CanAnimateHud && OverviewPanel.IsVisible)
+            AnimateOffset(OverviewOffset, TranslateTransform.XProperty, 10, 190);
+    }
+
     void AnimatePlanEntrance()
     {
-        if (!IsActive || WindowState == WindowState.Minimized || !PlanCard.IsVisible ||
-            ReduceMotionToggle.IsChecked == true || !SystemParameters.ClientAreaAnimation) return;
+        if (CanAnimateHud && PlanCard.IsVisible)
+            AnimateOffset(PlanCardOffset, TranslateTransform.YProperty, 9, 160);
+    }
 
-        PlanCardOffset.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(9, 0, TimeSpan.FromMilliseconds(160))
+    static void AnimateOffset(TranslateTransform offset, DependencyProperty axis, double distance, int duration)
+    {
+        offset.BeginAnimation(axis,
+            new DoubleAnimation(distance, 0, TimeSpan.FromMilliseconds(duration))
             {
                 DecelerationRatio = 0.8,
                 FillBehavior = FillBehavior.Stop
@@ -78,6 +123,16 @@ public partial class MainWindow
     }
 
     void StopPlanEntrance() => PlanCardOffset.BeginAnimation(TranslateTransform.YProperty, null);
+    void StopOverviewEntrance() => OverviewOffset.BeginAnimation(TranslateTransform.XProperty, null);
+    void StopToastEntrance() => ToastOffset.BeginAnimation(TranslateTransform.YProperty, null);
+
+    void StopHudMotion()
+    {
+        workspaceOffset.BeginAnimation(TranslateTransform.YProperty, null);
+        StopOverviewEntrance();
+        StopPlanEntrance();
+        StopToastEntrance();
+    }
 
     void RefreshBrain()
     {
@@ -102,6 +157,8 @@ public partial class MainWindow
         feedback = state;
         typing = false;
         ToastText.Text = toast ?? "";
+        if (CanAnimateHud && ToastText.IsVisible && !string.IsNullOrWhiteSpace(toast))
+            AnimateOffset(ToastOffset, TranslateTransform.YProperty, -4, 140);
         RefreshBrain();
         await Task.Delay(TimeSpan.FromSeconds(2));
         if (version != feedbackVersion) return;
