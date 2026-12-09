@@ -545,13 +545,4 @@
         </Setter>
     </Style>
 
-    <Style x:Key="WorkbenchTabs" TargetType="TabControl">
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="TabControl">
-                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 </ResourceDictionary>

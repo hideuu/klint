@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:PCAssistant.Controls"
         Title="klint" Height="820" Width="1280" MinHeight="680" MinWidth="1020"
+        WindowStartupLocation="CenterScreen" SizeChanged="Window_SizeChanged"
         Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True"
         PreviewKeyDown="Window_PreviewKeyDown">
@@ -10,7 +11,7 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="220"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="336"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <!-- LEFT SIDEBAR -->
@@ -137,14 +138,28 @@
                                FontFamily="{StaticResource SerifFont}" FontSize="18"
                                Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Grid.Column="1" Text="Command box · typed only" FontSize="12"
-                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                    <Button x:Name="OverviewButton" Grid.Column="1" Content="Hide overview" FontSize="12"
+                            Margin="12,0,0,0" Padding="10,4" MinHeight="28" Click="Overview_Click"/>
                 </Grid>
             </Border>
 
             <!-- Main Content Switcher -->
-            <TabControl x:Name="MainTabs" Grid.Row="1" Style="{StaticResource WorkbenchTabs}"
+            <TabControl x:Name="MainTabs" Grid.Row="1" SelectedIndex="0" Focusable="False"
                         SelectionChanged="Tabs_SelectionChanged" Margin="24,0,24,0">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                    </Style>
+                </TabControl.Resources>
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <TabPanel IsItemsHost="True" Visibility="Collapsed"/>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
                 <!-- CHAT / TRANSCRIPT VIEW -->
                 <TabItem x:Name="ChatTab" Header="Chat">
                     <Grid>
@@ -531,8 +546,18 @@
                     <Button Content="undo" Tag="undo" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
                     <Button Content="help" Tag="help" Style="{StaticResource SuggestionButton}" Click="CommandSuggestion_Click"/>
                 </WrapPanel>
-                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource ControlLineBrush}"
+                <Border Background="{DynamicResource PanelBrush}"
                         BorderThickness="1" CornerRadius="12" Padding="14,8,8,8">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{DynamicResource ControlLineBrush}"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -561,7 +586,8 @@
                         </Grid>
                         <Button x:Name="CommandRunBtn" Grid.Column="1" Style="{StaticResource PrimaryButton}"
                                 Width="34" Height="34" MinHeight="34" Padding="0" Margin="8,0,0,0"
-                                Content="↑" FontSize="15" Click="CommandRun_Click" ToolTip="Run command"/>
+                                Content="↑" FontSize="15" Click="CommandRun_Click" ToolTip="Run command"
+                                AutomationProperties.Name="Run command"/>
                     </Grid>
                 </Border>
                 <TextBlock x:Name="CommandStatus" Text="Ctrl+K focuses the command line." TextWrapping="Wrap"
@@ -571,7 +597,7 @@
         </Grid>
 
         <!-- RIGHT HUD PANEL -->
-        <Border Grid.Column="2" Background="{DynamicResource SidebarBrush}"
+        <Border x:Name="OverviewPanel" Grid.Column="2" Width="336" Background="{DynamicResource SidebarBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="20,18,20,20">

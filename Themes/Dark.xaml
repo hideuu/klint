@@ -11,14 +11,14 @@
     <SolidColorBrush x:Key="WarmGrayBrush" Color="#D9D4CA"/>
     <SolidColorBrush x:Key="TextBrush" Color="#ECE8DF"/>
     <SolidColorBrush x:Key="MutedBrush" Color="#9B958B"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#D16137"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#DF7147"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#E27C53"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#F18B65"/>
     <SolidColorBrush x:Key="SecondaryAccentBrush" Color="#7FA7C4"/>
     <SolidColorBrush x:Key="WarningBrush" Color="#9C5B42"/>
     <SolidColorBrush x:Key="WarningPanelBrush" Color="#2B2724"/>
     <SolidColorBrush x:Key="SuccessBrush" Color="#ADC88F"/>
     <SolidColorBrush x:Key="AltRowBrush" Color="#282724"/>
-    <SolidColorBrush x:Key="PrimaryButtonTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="PrimaryButtonTextBrush" Color="#211713"/>
     <SolidColorBrush x:Key="SelectionBrush" Color="#3E322B"/>
 
     <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#3E322B"/>

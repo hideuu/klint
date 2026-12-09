@@ -11,6 +11,8 @@ namespace PCAssistant;
 
 public partial class MainWindow : Window
 {
+    const double OverviewBreakpoint = 1200;
+    bool? overviewOverride;
     long? rootId;
     string? rootPath;
     CancellationTokenSource? cts;
@@ -24,11 +26,32 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var workArea = SystemParameters.WorkArea;
+        MinWidth = Math.Min(MinWidth, workArea.Width);
+        MinHeight = Math.Min(MinHeight, workArea.Height);
+        Width = Math.Min(Width, workArea.Width);
+        Height = Math.Min(Height, workArea.Height);
+        UpdateOverview(Width);
         Db.Init();
         MoveJournal.Init();
         InitializeHud();
         InitializeOrganize();
         UpdateBusyControls();
+    }
+
+    void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOverview(e.NewSize.Width);
+
+    void Overview_Click(object sender, RoutedEventArgs e)
+    {
+        overviewOverride = OverviewPanel.Visibility != Visibility.Visible;
+        UpdateOverview(ActualWidth);
+    }
+
+    void UpdateOverview(double width)
+    {
+        bool showOverview = overviewOverride ?? (width >= OverviewBreakpoint);
+        OverviewPanel.Visibility = showOverview ? Visibility.Visible : Visibility.Collapsed;
+        OverviewButton.Content = showOverview ? "Hide overview" : "Show overview";
     }
 
     static readonly string[]?[] Filters =
