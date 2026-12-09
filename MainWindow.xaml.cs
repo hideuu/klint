@@ -17,10 +17,10 @@ public partial class MainWindow : Window
     string? rootPath;
     CancellationTokenSource? cts;
     bool analyzing;
-    sealed record PendingFilePlan(string Id, long RootId, string Root, Func<PlanExecution> Execute);
+    sealed record PendingPlan(string Id, long? RootId, string? Root, Func<PlanExecution> Execute);
     sealed record PlanExecution(bool Completed, string Message, string Activity, TextBlock? Status = null);
 
-    PendingFilePlan? pendingPlan;
+    PendingPlan? pendingPlan;
     int previewContext;
 
     public MainWindow()
@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         InitializeHud();
         InitializeOrganize();
         InitializeSystemMonitor();
+        InitializeProcesses();
         UpdateBusyControls();
     }
 
@@ -221,6 +222,7 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(e.OriginalSource, MainTabs)) return;
 
         ClearPlan();
+        UpdateProcessMonitor();
         if (e.AddedItems.Count > 0 && e.RemovedItems.Count > 0) AnimateWorkspaceEntrance();
     }
 
@@ -286,7 +288,7 @@ public partial class MainWindow : Window
         string recovery = plan.UndoOf == null
             ? "Use Undo last move to restore the file when its original path is free."
             : "This restores the original location. You can move the file again.";
-        return ShowPlan(new PendingFilePlan(plan.Id, plan.RootId, plan.Root, () =>
+        return ShowPlan(new PendingPlan(plan.Id, plan.RootId, plan.Root, () =>
         {
             var result = MoveJournal.Execute(plan);
             return new PlanExecution(result.Completed, result.Message,
@@ -295,14 +297,14 @@ public partial class MainWindow : Window
             $"{reason} {recovery}", $"{operation} preview ready.");
     }
 
-    bool ShowPlan(PendingFilePlan plan, string title, string paths, string details, string activityMessage)
+    bool ShowPlan(PendingPlan plan, string title, string paths, string details, string activityMessage)
     {
         pendingPlan = plan;
         PlanTitle.Text = title;
         PlanPaths.Text = paths;
         PlanPaths.ScrollToHome();
         PlanDetails.Text = details;
-        CommandStatus.Text = "Review the paths, then confirm or cancel.";
+        CommandStatus.Text = "Review the action, then confirm or cancel.";
         ConfirmPlanBtn.Tag = plan.Id;
         PlanCard.Visibility = Visibility.Visible;
         AnimatePlanEntrance();
@@ -346,7 +348,8 @@ public partial class MainWindow : Window
         if (IsBusy) return;
         var plan = pendingPlan;
         ClearPlan();
-        if (plan == null || plan.Id != displayedId || plan.RootId != rootId || plan.Root != rootPath)
+        if (plan == null || plan.Id != displayedId ||
+            (plan.RootId != null && (plan.RootId != rootId || plan.Root != rootPath)))
         {
             CommandStatus.Text = "There is no active preview to confirm.";
             AddTranscript(CommandStatus.Text);
@@ -380,7 +383,7 @@ public partial class MainWindow : Window
             {
                 AddTranscript(CommandStatus.Text);
                 AddActivity(outcome?.Activity ?? CommandStatus.Text);
-                RefreshAfterAction();
+                if (plan.RootId != null) RefreshAfterAction();
                 if (outcome?.Status is { } status) status.Text = outcome.Activity;
             }
             finally

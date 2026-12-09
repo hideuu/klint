@@ -209,6 +209,7 @@ public partial class MainWindow
         CommandRunBtn.IsEnabled = !IsBusy;
         UpdateMoveButtons();
         UpdateBatchControls();
+        UpdateProcessControls();
         RefreshBrain();
     }
 
@@ -362,6 +363,9 @@ public partial class MainWindow
             case "System":
                 MainTabs.SelectedItem = SystemTab;
                 CenterTitleText.Text = "System";
+                break;
+            case "Processes":
+                OpenProcesses();
                 break;
             case "History":
                 MainTabs.SelectedItem = HistoryTab;

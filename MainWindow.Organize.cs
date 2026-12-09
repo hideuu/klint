@@ -170,7 +170,7 @@ public partial class MainWindow
             var status = OrganizeStatus;
             string summary = $"{snapshot.Length:N0} selected moves";
             ClearFeedback();
-            ReportPreview(ShowPlan(new PendingFilePlan(Guid.NewGuid().ToString("N"), id, root,
+            ReportPreview(ShowPlan(new PendingPlan(Guid.NewGuid().ToString("N"), id, root,
                 () => ExecuteOrganization(snapshot, status)), $"Review {summary}", paths,
                 "Undo last move can restore completed moves in reverse order when their original paths are free.",
                 "Organize preview ready."));
@@ -272,7 +272,7 @@ public partial class MainWindow
             string.Join("\n", selection.Copies.Select(copy => $"Recycle  {copy.FullPath} → Recycle Bin"))));
         var status = DuplicatesStatus;
         ClearFeedback();
-        ReportPreview(ShowPlan(new PendingFilePlan(Guid.NewGuid().ToString("N"), id, root, () =>
+        ReportPreview(ShowPlan(new PendingPlan(Guid.NewGuid().ToString("N"), id, root, () =>
         {
             var result = DuplicateService.Execute(id, root, snapshot);
             string summary = $"Recycled {result.Recycled:N0} of {count:N0} selected copies. " +

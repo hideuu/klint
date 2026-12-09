@@ -11,7 +11,8 @@ public partial class MainWindow
 {
     const string CommandHelp = "Try biggest videos, find NAME, show duplicates, how big is FOLDER, move that to FOLDER, " +
         "move second to FOLDER, undo, confirm, or cancel. Use a path relative to the chosen folder to disambiguate. " +
-        "System commands include show cpu, show ram, show disk, show network, and show system.";
+        "System commands include show cpu, show ram, show disk, show network, and show system. " +
+        "Use show processes, list processes NAME sort by cpu, or kill process PID.";
 
     async void CommandRun_Click(object sender, RoutedEventArgs e) => await SubmitCommand();
 
@@ -41,17 +42,18 @@ public partial class MainWindow
         AddTranscript(text, isUser: true);
         if (CenterTitleText.Text == "klint")
             CenterTitleText.Text = text.Length > 48 ? text[..48] + "…" : text;
-        if (MainTabs.SelectedItem != ChatTab)
-        {
-            NavChat.IsChecked = true;
-            MainTabs.SelectedItem = ChatTab;
-        }
         CommandBox.Clear();
         var command = StorageCommand.Parse(text);
         switch (command.Kind)
         {
             case StorageCommandKind.Confirm: await ConfirmPlan(ConfirmPlanBtn.Tag as string); return;
             case StorageCommandKind.Cancel: CancelPlan(); return;
+        }
+        if (MainTabs.SelectedItem != ChatTab &&
+            command.Kind is not (StorageCommandKind.ShowProcesses or StorageCommandKind.KillProcess))
+        {
+            NavChat.IsChecked = true;
+            MainTabs.SelectedItem = ChatTab;
         }
 
         ClearPlan();
@@ -101,6 +103,9 @@ public partial class MainWindow
             CommandStatus.Text = systemSnapshot?.Format(command.Argument) ?? "Collecting system metrics…";
             return true;
         }
+        if (command.Kind == StorageCommandKind.ShowProcesses) return ShowProcesses(command);
+        if (command.Kind == StorageCommandKind.KillProcess && command.Position is { } pid)
+            return await StageProcessEnd(pid, null);
         if (rootId is not { } id || rootPath is not { } root)
         {
             CommandStatus.Text = "Choose a folder first.";
