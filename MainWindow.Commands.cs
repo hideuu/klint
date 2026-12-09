@@ -10,7 +10,8 @@ namespace PCAssistant;
 public partial class MainWindow
 {
     const string CommandHelp = "Try biggest videos, find NAME, show duplicates, how big is FOLDER, move that to FOLDER, " +
-        "move second to FOLDER, undo, confirm, or cancel. Use a path relative to the chosen folder to disambiguate.";
+        "move second to FOLDER, undo, confirm, or cancel. Use a path relative to the chosen folder to disambiguate. " +
+        "System commands include show cpu, show ram, show disk, show network, and show system.";
 
     async void CommandRun_Click(object sender, RoutedEventArgs e) => await SubmitCommand();
 
@@ -94,6 +95,11 @@ public partial class MainWindow
         {
             CommandStatus.Text = $"Command not recognized. {CommandHelp}";
             return false;
+        }
+        if (command.Kind == StorageCommandKind.ShowSystem)
+        {
+            CommandStatus.Text = systemSnapshot?.Format(command.Argument) ?? "Collecting system metrics…";
+            return true;
         }
         if (rootId is not { } id || rootPath is not { } root)
         {

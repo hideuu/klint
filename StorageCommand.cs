@@ -4,7 +4,7 @@ namespace PCAssistant;
 
 internal enum StorageCommandKind
 {
-    Unknown, BiggestVideos, FolderSize, Move, Confirm, Cancel, Undo, Find, Duplicates, Help
+    Unknown, BiggestVideos, FolderSize, Move, Confirm, Cancel, Undo, Find, Duplicates, Help, ShowSystem
 }
 
 internal sealed record StorageCommand(StorageCommandKind Kind, string Argument = "", int? Position = null)
@@ -16,7 +16,8 @@ internal sealed record StorageCommand(StorageCommandKind Kind, string Argument =
     internal static StorageCommand Parse(string text)
     {
         text = text.Trim();
-        switch (text.ToLowerInvariant())
+        string normalized = text.ToLowerInvariant();
+        switch (normalized)
         {
             case "biggest videos":
             case "find biggest videos":
@@ -32,6 +33,13 @@ internal sealed record StorageCommand(StorageCommandKind Kind, string Argument =
             case "undo last move":
                 return new(StorageCommandKind.Undo);
             case "help": return new(StorageCommandKind.Help);
+            case "show cpu":
+            case "show ram":
+            case "show disk":
+            case "show network":
+            case "show system":
+            case "show all":
+                return new(StorageCommandKind.ShowSystem, normalized[5..]);
         }
 
         if (text.StartsWith("how big is ", StringComparison.OrdinalIgnoreCase))

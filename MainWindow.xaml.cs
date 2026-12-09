@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         MoveJournal.Init();
         InitializeHud();
         InitializeOrganize();
+        InitializeSystemMonitor();
         UpdateBusyControls();
     }
 

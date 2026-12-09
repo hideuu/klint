@@ -359,6 +359,10 @@ public partial class MainWindow
                 MainTabs.SelectedItem = DuplicatesTab;
                 CenterTitleText.Text = "Duplicates";
                 break;
+            case "System":
+                MainTabs.SelectedItem = SystemTab;
+                CenterTitleText.Text = "System";
+                break;
             case "History":
                 MainTabs.SelectedItem = HistoryTab;
                 CenterTitleText.Text = "History";
