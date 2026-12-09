@@ -10,6 +10,12 @@ internal static class RecycleBin
     static readonly Guid ShellItemId = typeof(IShellItem).GUID;
     static readonly Guid TransferSourceId = typeof(ITransferSource).GUID;
 
+    internal static (long Bytes, long Items)? Query()
+    {
+        var info = new RecycleBinInfo { Size = (uint)Marshal.SizeOf<RecycleBinInfo>() };
+        return SHQueryRecycleBinW(null, ref info) == 0 ? (info.Bytes, info.Items) : null;
+    }
+
     // The caller must validate and pin the scanned path. Windows recycles only through its native destination.
     internal static bool TryRecycle(string path)
     {
@@ -62,6 +68,16 @@ internal static class RecycleBin
 
     [DllImport("shell32.dll", ExactSpelling = true)]
     static extern int SHGetKnownFolderItem(in Guid folderId, uint flags, IntPtr token, in Guid iid, out IShellItem item);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RecycleBinInfo
+    {
+        public uint Size;
+        public long Bytes, Items;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern int SHQueryRecycleBinW(string? root, ref RecycleBinInfo info);
 
     [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IShellItem

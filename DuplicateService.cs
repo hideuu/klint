@@ -95,10 +95,15 @@ internal static class DuplicateService
         if (snapshot.Length == 0)
             return new DuplicateCleanupResult(0, 0, 0, Array.Empty<string>());
 
-        var completion = new TaskCompletionSource<DuplicateCleanupResult>();
+        return RunRecycleBatch(() => ExecuteCore(rootId, root, snapshot));
+    }
+
+    internal static T RunRecycleBatch<T>(Func<T> execute)
+    {
+        var completion = new TaskCompletionSource<T>();
         var worker = new Thread(() =>
         {
-            try { completion.SetResult(MoveJournal.Exclusive(() => ExecuteCore(rootId, root, snapshot))); }
+            try { completion.SetResult(MoveJournal.Exclusive(execute)); }
             catch (Exception error) { completion.SetException(error); }
         }) { IsBackground = true, Name = "Klint Recycle Bin cleanup" };
         worker.SetApartmentState(ApartmentState.STA);
@@ -171,8 +176,8 @@ internal static class DuplicateService
         return new DuplicateCleanupResult(recycled, skipped, total, details.AsReadOnly());
     }
 
-    static string Recycle(RecycleJournal journal, RecycleAction action, string root,
-                          MoveFileSystem.DuplicateRead candidate)
+    internal static string Recycle(RecycleJournal journal, RecycleAction action, string root,
+                                  MoveFileSystem.DuplicateRead candidate, Func<string, bool>? recycle = null)
     {
         try
         {
@@ -180,7 +185,7 @@ internal static class DuplicateService
             {
                 candidate.Stage(stage);
                 candidate.Dispose();
-                if (RecycleBin.TryRecycle(stage.Path))
+                if ((recycle ?? RecycleBin.TryRecycle)(stage.Path))
                 {
                     journal.Finish(action, "done");
                     return "done";

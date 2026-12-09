@@ -210,6 +210,7 @@ public partial class MainWindow
         UpdateMoveButtons();
         UpdateBatchControls();
         UpdateProcessControls();
+        UpdateJunkControls();
         RefreshBrain();
     }
 
@@ -367,9 +368,13 @@ public partial class MainWindow
             case "Processes":
                 OpenProcesses();
                 break;
+            case "Junk":
+                OpenJunk();
+                break;
             case "History":
                 MainTabs.SelectedItem = HistoryTab;
                 CenterTitleText.Text = "History";
+                RefreshJunkHistory();
                 break;
             default:
                 MainTabs.SelectedItem = ChatTab;

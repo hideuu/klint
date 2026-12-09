@@ -16,6 +16,11 @@ internal sealed class RecycleJournal : IDisposable
         this.rootId = rootId;
         this.root = root;
         conn = Db.Open();
+        CreateSchema(conn);
+    }
+
+    static void CreateSchema(SqliteConnection conn)
+    {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS RecycleActions (
@@ -32,6 +37,32 @@ internal sealed class RecycleJournal : IDisposable
             CREATE INDEX IF NOT EXISTS idx_recycle_root_status ON RecycleActions(RootId, Status, Sequence);
             """;
         cmd.ExecuteNonQuery();
+    }
+
+    internal static IReadOnlyList<string> RecentJunkActions()
+    {
+        using var conn = Db.Open();
+        CreateSchema(conn);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT Status, SourcePath, StagePath FROM RecycleActions
+            WHERE RootId IN (-1, -2, -3)
+            ORDER BY Sequence DESC LIMIT 100
+            """;
+        using var reader = cmd.ExecuteReader();
+        var actions = new List<string>();
+        while (reader.Read())
+        {
+            string source = reader.GetString(1);
+            string stage = reader.GetString(2);
+            actions.Add(reader.GetString(0) switch
+            {
+                "done" => $"Recycled {source}\nRecycle Bin restore path {stage}",
+                "failed" => $"Recycle failed for {source}. The file remained at its original path.",
+                _ => $"Needs review. Check {source} and {stage} or the Recycle Bin."
+            });
+        }
+        return actions.AsReadOnly();
     }
 
     internal IReadOnlyList<string> Recover()
@@ -103,7 +134,7 @@ internal sealed class RecycleJournal : IDisposable
         using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        if (status == "done")
+        if (status == "done" && rootId > 0)
         {
             cmd.CommandText = "DELETE FROM Files WHERE RootId=$root AND RelPath=$source AND MoveIdentity=$identity";
             cmd.Parameters.AddWithValue("$root", rootId);
@@ -127,7 +158,7 @@ internal sealed class RecycleJournal : IDisposable
         var stage = MoveFileSystem.Probe(root, action.Stage, action.Identity);
         string status = (source, stage) switch
         {
-            (MovePathState.Missing, MovePathState.Missing) => "done",
+            (MovePathState.Missing, MovePathState.Missing) when rootId > 0 => "done",
             (MovePathState.Match, MovePathState.Missing or MovePathState.Other) => "failed",
             _ => "review"
         };

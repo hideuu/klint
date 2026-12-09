@@ -18,7 +18,8 @@ public partial class MainWindow : Window
     CancellationTokenSource? cts;
     bool analyzing;
     sealed record PendingPlan(string Id, long? RootId, string? Root, Func<PlanExecution> Execute);
-    sealed record PlanExecution(bool Completed, string Message, string Activity, TextBlock? Status = null);
+    sealed record PlanExecution(bool Completed, string Message, string Activity, TextBlock? Status = null,
+                                Action? UpdateView = null);
 
     PendingPlan? pendingPlan;
     int previewContext;
@@ -385,6 +386,7 @@ public partial class MainWindow : Window
                 AddActivity(outcome?.Activity ?? CommandStatus.Text);
                 if (plan.RootId != null) RefreshAfterAction();
                 if (outcome?.Status is { } status) status.Text = outcome.Activity;
+                outcome?.UpdateView?.Invoke();
             }
             finally
             {

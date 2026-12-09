@@ -9,6 +9,21 @@ internal static partial class MoveFileSystem
 {
     const uint GenericRead = 0x80000000;
 
+    internal static IEnumerable<(string Path, FileAttributes Attributes)> EnumerateCleanupDirectory(
+        string root, string directory)
+    {
+        string sentinel = Path.Combine(directory, ".klint-enumerate");
+        string drive = DriveOf(root);
+        CheckPath(root, drive, sentinel);
+        using var parent = new PinnedParent(drive, sentinel);
+        var entries = new System.IO.Enumeration.FileSystemEnumerable<(string Path, FileAttributes Attributes)>(
+            Path.GetDirectoryName(parent.FilePath)!, (ref System.IO.Enumeration.FileSystemEntry entry) =>
+                (Path.Combine(directory, entry.FileName.ToString()), entry.Attributes),
+            new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false });
+        foreach (var entry in entries)
+            yield return entry;
+    }
+
     internal sealed class DuplicateRead : IDisposable
     {
         readonly PinnedParent parent;
@@ -17,8 +32,10 @@ internal static partial class MoveFileSystem
         internal FileStream Stream { get; }
         internal DuplicateCandidate Candidate { get; }
         internal uint LinkCount { get; }
+        internal ulong LastWrite { get; }
+        internal bool IsSystem { get; }
 
-        internal DuplicateRead(string root, string path, string expectedIdentity, bool movable = false)
+        internal DuplicateRead(string root, string path, string? expectedIdentity, bool movable = false)
         {
             string drive = DriveOf(root);
             CheckPath(root, drive, path);
@@ -28,12 +45,16 @@ internal static partial class MoveFileSystem
                 handle = Open(parent.FilePath, GenericRead | (movable ? Delete : 0), ShareRead);
                 if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info))
                     throw LastError("The file could not be opened for comparison.");
-                if (Identity(handle, out _) != expectedIdentity || FinalPath(handle) != parent.FilePath)
+                string? identity = Identity(handle, out _);
+                if (identity == null || (expectedIdentity != null && identity != expectedIdentity) ||
+                    FinalPath(handle) != parent.FilePath)
                     throw new IOException("The file changed or is unavailable. Scan the folder again.");
                 CheckSingleDataStream(handle);
                 Stream = new FileStream(handle, FileAccess.Read, 64 * 1024);
-                Candidate = new DuplicateCandidate(path, expectedIdentity, Stream.Length);
+                Candidate = new DuplicateCandidate(path, identity, Stream.Length);
                 LinkCount = info.Links;
+                LastWrite = ((ulong)info.LastWriteHigh << 32) | info.LastWriteLow;
+                IsSystem = (info.Attributes & FileAttributes.System) != 0;
             }
             catch
             {

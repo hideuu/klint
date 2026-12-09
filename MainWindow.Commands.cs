@@ -12,7 +12,7 @@ public partial class MainWindow
     const string CommandHelp = "Try biggest videos, find NAME, show duplicates, how big is FOLDER, move that to FOLDER, " +
         "move second to FOLDER, undo, confirm, or cancel. Use a path relative to the chosen folder to disambiguate. " +
         "System commands include show cpu, show ram, show disk, show network, and show system. " +
-        "Use show processes, list processes NAME sort by cpu, or kill process PID.";
+        "Use show processes, list processes NAME sort by cpu, kill process PID, scan junk, or clean junk.";
 
     async void CommandRun_Click(object sender, RoutedEventArgs e) => await SubmitCommand();
 
@@ -50,7 +50,8 @@ public partial class MainWindow
             case StorageCommandKind.Cancel: CancelPlan(); return;
         }
         if (MainTabs.SelectedItem != ChatTab &&
-            command.Kind is not (StorageCommandKind.ShowProcesses or StorageCommandKind.KillProcess))
+            command.Kind is not (StorageCommandKind.ShowProcesses or StorageCommandKind.KillProcess or
+                StorageCommandKind.ScanJunk or StorageCommandKind.CleanJunk))
         {
             NavChat.IsChecked = true;
             MainTabs.SelectedItem = ChatTab;
@@ -106,6 +107,8 @@ public partial class MainWindow
         if (command.Kind == StorageCommandKind.ShowProcesses) return ShowProcesses(command);
         if (command.Kind == StorageCommandKind.KillProcess && command.Position is { } pid)
             return await StageProcessEnd(pid, null);
+        if (command.Kind == StorageCommandKind.ScanJunk) return await ScanJunk();
+        if (command.Kind == StorageCommandKind.CleanJunk) return StageJunkCleanup();
         if (rootId is not { } id || rootPath is not { } root)
         {
             CommandStatus.Text = "Choose a folder first.";

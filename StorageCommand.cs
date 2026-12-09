@@ -4,7 +4,8 @@ namespace PCAssistant;
 
 internal enum StorageCommandKind
 {
-    Unknown, BiggestVideos, FolderSize, Move, Confirm, Cancel, Undo, Find, Duplicates, Help, ShowSystem, ShowProcesses, KillProcess
+    Unknown, BiggestVideos, FolderSize, Move, Confirm, Cancel, Undo, Find, Duplicates, Help, ShowSystem, ShowProcesses, KillProcess,
+    ScanJunk, CleanJunk
 }
 
 internal sealed record StorageCommand(StorageCommandKind Kind, string Argument = "", int? Position = null, string? SortBy = null)
@@ -37,6 +38,8 @@ internal sealed record StorageCommand(StorageCommandKind Kind, string Argument =
             case "undo last move":
                 return new(StorageCommandKind.Undo);
             case "help": return new(StorageCommandKind.Help);
+            case "scan junk": return new(StorageCommandKind.ScanJunk);
+            case "clean junk": return new(StorageCommandKind.CleanJunk);
             case "show cpu":
             case "show ram":
             case "show disk":
